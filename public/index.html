@@ -1,0 +1,862 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MQTT — interaktiv dars</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400;62..125,600;112,800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: aniq, o‘quv, muhandislik — ma’ruza konspekti kabi
+   IDEA: Shveysariya vokzal jadvali: xabarlar poyezd kabi topic bo‘yicha yo‘naltiriladi
+   PICTURE: jonli broker simulyatori — paketlar sensordan broker orqali obunachilarga uchadi
+   COLOUR and TYPE: oq, qora, signal-qizil #e4002b, bitta kulrang; Archivo keng 800 + Archivo
+   LAYOUT: qalin yuqori chiziq, chap ustunda katta raqam/so‘z, o‘ngda mazmun */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f2f2f2);--mute:light-dark(#6b6b6b,#9a9a9a);--line:light-dark(#d9d9d9,#2c2c2c);--soft:light-dark(#f3f3f3,#181818);--red:#e4002b;--ok:light-dark(#0a7a3d,#3ccf7e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Archivo,sans-serif;font-stretch:112%;font-weight:800;line-height:1.05;text-wrap:balance;margin:0}
+h1{font-size:clamp(34px,6vw,52px)}h2{font-size:clamp(28px,4vw,40px);margin-bottom:14px}h3{font-size:19px;font-stretch:100%;font-weight:600;line-height:1.25}
+p{margin:0 0 12px;max-width:68ch}
+a{color:inherit}
+.band{padding:clamp(28px,4vw,64px) max(5vw,16px);border-top:6px solid var(--ink)}
+.wrap{max-width:1240px;margin:0 auto}
+.fig{position:relative;min-height:340px}.fig>svg,.fig>canvas{position:absolute;inset:0;width:100%;height:100%}
+pre,.scroll{overflow-x:auto}.scroll a{flex:none}code{overflow-wrap:anywhere}html{scroll-padding-top:72px}
+nav.scroll{display:flex;gap:4px;padding:8px max(5vw,16px);background:var(--bg);border-bottom:1px solid var(--line);z-index:5}
+nav a{padding:10px 12px;text-decoration:none;font-size:14px;font-weight:600;white-space:nowrap;border-radius:4px}
+nav a:hover{background:var(--soft)}
+@media(min-width:900px){nav.scroll{position:sticky;top:0}}
+.sec{display:grid;grid-template-columns:minmax(0,260px) minmax(0,1fr);gap:clamp(20px,4vw,56px)}
+.big{font-family:Archivo,system-ui,sans-serif;font-stretch:112%;font-weight:800;font-size:clamp(48px,8vw,96px);line-height:.9;color:var(--red)}
+.big small{display:block;font-size:15px;font-stretch:100%;font-weight:600;color:var(--mute);margin-top:10px;line-height:1.35}
+@media(max-width:760px){.sec{grid-template-columns:minmax(0,1fr)}}
+.lede{font-size:19px;max-width:60ch;color:var(--mute)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:1px;background:var(--line);border:1px solid var(--line);margin:18px 0}
+.grid>div{background:var(--bg);padding:16px 18px}
+.grid h3{margin-bottom:6px}.grid p{color:var(--mute);margin:0;font-size:15.5px}
+.note{border-left:4px solid var(--red);padding:10px 16px;background:var(--soft);margin:16px 0;max-width:75ch}
+table{border-collapse:collapse;width:100%;margin:14px 0;font-size:15px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+thead th{border-bottom:3px solid var(--ink);font-weight:700}
+tbody th{font-weight:600;color:var(--mute)}
+button,select,input{font:inherit;font-size:16px;color:inherit}
+button{min-height:44px;padding:0 18px;border:2px solid var(--ink);background:var(--bg);font-weight:700;cursor:pointer;border-radius:4px}
+button.pri{background:var(--red);border-color:var(--red);color:#fff}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+select,input[type=text]{min-height:44px;padding:0 12px;border:2px solid var(--line);background:var(--bg);border-radius:4px}
+label{font-size:14px;font-weight:600;color:var(--mute);display:block;margin-bottom:4px}
+.ctrl{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin:16px 0}
+.ctrl>div{display:flex;flex-direction:column}
+.subs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px;margin-top:14px}
+.sub{border:2px solid var(--line);padding:12px 14px;border-radius:4px;transition:border-color .3s}
+.sub.hit{border-color:var(--ok)}.sub.miss{opacity:.55}
+.sub b{display:block}.sub code{font-size:14px;color:var(--red)}.sub .v{font-size:14px;color:var(--mute);margin-top:4px}
+#sim{min-height:380px;border:1px solid var(--line);background:var(--soft)}
+@media(max-width:560px){#sim{min-height:560px}}
+.tl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));border-top:3px solid var(--ink);margin-top:18px}
+.tl div{padding:12px 14px 12px 0}.tl b{font-family:Archivo,system-ui,sans-serif;font-stretch:112%;font-weight:800;font-size:30px;display:block;color:var(--red)}
+.tl span{font-size:15px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.chips button{min-height:40px;padding:0 12px;font-size:14px;border-width:1px;font-family:ui-monospace,Menlo,monospace}
+.res{list-style:none;padding:0;margin:12px 0;border-top:1px solid var(--line)}
+.res li{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line);font-family:ui-monospace,Menlo,monospace;font-size:14.5px}
+.res .y{color:var(--ok);font-weight:700}.res .n{color:var(--mute)}
+.err{color:var(--red);font-weight:600;min-height:1.5em;font-size:15px}
+#seq{min-height:260px;border:1px solid var(--line);background:var(--soft)}
+.log{font-size:15px;margin:10px 0 0;padding-left:1.2em;color:var(--mute)}.log li{margin:4px 0}.log li:last-child{color:var(--ink);font-weight:600}
+.code{position:relative;margin:10px 0 18px}
+.code pre{background:#111;color:#eee;padding:16px 18px;border-radius:4px;margin:0;font-size:14.5px;line-height:1.6}
+.code button{position:absolute;top:8px;right:8px;min-height:36px;font-size:13px;background:#111;color:#eee;border-color:#555}
+.flow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:14.5px;margin:8px 0}
+.flow span{background:var(--soft);padding:6px 10px;border-radius:3px}.flow i{font-style:normal;color:var(--red);font-weight:800}
+.q{border-top:1px solid var(--line);padding:16px 0}
+.q .opts{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.q .opts button{border-width:1px;font-weight:600}
+.q .opts button.right{background:var(--ok);border-color:var(--ok);color:#fff}
+.q .opts button.wrong{background:var(--red);border-color:var(--red);color:#fff}
+.q .fb{font-size:15px;color:var(--mute)}
+.labbar{display:flex;flex-wrap:wrap;gap:16px 28px;align-items:end;margin:16px 0}
+.labbar input[type=range]{width:190px;accent-color:var(--red);min-height:32px}
+.labbar output{font-weight:700;color:var(--ink)}
+#labfig{min-height:430px;border:1px solid var(--line);background:var(--soft)}
+@media(max-width:560px){#labfig{min-height:480px}}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:14px;margin:16px 0}
+.cc{border:2px solid var(--line);border-radius:6px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.cc.on{border-color:var(--ink)}.cc.cut{border-color:var(--red);border-style:dashed}
+.cc h3{display:flex;justify-content:space-between;gap:8px;align-items:center;overflow-wrap:anywhere}
+.badge{font-size:12.5px;font-weight:700;padding:3px 9px;border-radius:99px;background:var(--line);white-space:nowrap}
+.badge.on{background:var(--ok);color:#fff}.badge.cut{background:var(--red);color:#fff}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.row input[type=text],.row input[type=number]{flex:1 1 130px;min-height:40px;font-size:16px;padding:0 10px;border:2px solid var(--line);border-radius:4px;background:var(--bg)}
+.row select{min-height:40px;padding:0 6px}
+.cc button,.nc button{min-height:40px;padding:0 12px;font-size:14px}
+button:disabled{opacity:.35;cursor:not-allowed}
+.sm{font-size:13.5px;color:var(--mute)}
+label.chk{display:inline-flex;gap:6px;align-items:center;font-size:14px;font-weight:600;color:var(--ink);margin:0;min-height:40px}
+label.chk input{width:18px;height:18px;accent-color:var(--red)}
+.tags{display:flex;flex-wrap:wrap;gap:6px}
+.tag{font-family:ui-monospace,Menlo,monospace;font-size:13px;background:var(--soft);padding:2px 2px 2px 8px;border-radius:4px;display:inline-flex;align-items:center;gap:2px}
+.cc .tag button{min-height:32px;padding:0 9px;border:0;background:none;font-size:16px}
+.inbox{list-style:none;margin:0;padding:0;font-size:13.5px;max-height:160px;overflow:auto;border-top:1px solid var(--line)}
+.inbox li{padding:5px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.inbox li.new{animation:fl 1.2s}@keyframes fl{from{background:light-dark(#ffe1e7,#3a1018)}}
+.nc{border:2px dashed var(--line);border-radius:6px;padding:14px;margin-bottom:22px}
+.nc summary{cursor:pointer;font-weight:700;min-height:32px}
+.labgrid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:24px;margin-top:10px}
+@media(max-width:900px){.labgrid{grid-template-columns:minmax(0,1fr)}}
+.logbox{max-height:440px;overflow:auto;border:1px solid var(--line)}
+.logbox table{margin:0;font-size:13.5px}.logbox td{padding:6px 8px;white-space:nowrap;border-bottom:1px solid var(--line)}
+.logbox tr.p{cursor:pointer}.logbox tr.p:hover,.logbox tr.sel{background:var(--soft)}
+.logbox tr.lost td{color:var(--red)}.logbox tr.ev td{color:var(--mute);font-style:italic;white-space:normal}
+.logbox td.r{text-align:right}
+.hex{font-family:ui-monospace,Menlo,monospace;font-size:13.5px;overflow-wrap:anywhere}
+.ideas{margin:6px 0 0;padding-left:1.2em;max-width:80ch}.ideas li{margin:4px 0}
+footer{padding:28px max(5vw,16px);border-top:6px solid var(--ink);font-size:14px;color:var(--mute)}
+.btnlink{min-height:44px;display:inline-flex;align-items:center;padding:0 16px;border:2px solid var(--ink);border-radius:4px;font-weight:700;text-decoration:none}
+/* dars rejimi */
+#lbar{position:fixed;left:0;right:0;bottom:0;z-index:20;display:flex;align-items:center;gap:8px;padding:8px max(3vw,10px);background:var(--ink);color:var(--bg)}
+#lbar[hidden]{display:none}
+#lbar button{border-color:var(--bg);background:var(--ink);color:var(--bg);min-height:44px}
+#lbar .t{flex:1;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#lbar .n{font-size:14px;white-space:nowrap;opacity:.8}
+#lbar .prog{position:absolute;left:0;top:0;height:4px;background:var(--red);transition:width .3s}
+body.lesson nav.scroll,body.lesson footer{display:none}
+body.lesson .band{display:none}
+body.lesson .band.cur{display:block;min-height:100vh;padding-bottom:110px}
+body.lesson{font-size:18px}
+/* reja va jonli */
+.plan td:first-child{white-space:nowrap;font-weight:700}
+.plan td:nth-child(2){white-space:nowrap;text-align:right}
+.live{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;margin-top:14px}
+@media(max-width:860px){.live{grid-template-columns:minmax(0,1fr)}}
+.panel{border:2px solid var(--line);border-radius:6px;padding:16px}
+.panel h3{margin-bottom:10px}
+.stat{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;margin:8px 0;font-weight:600}
+#jst.on{color:var(--ok)}#jst.err{color:var(--red)}
+#jlog{list-style:none;margin:0;padding:0;max-height:380px;overflow:auto;border-top:1px solid var(--line);font-size:14.5px}
+#jlog li{padding:7px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+#jlog .t{color:var(--mute);margin-right:6px;font-size:13px}#jlog .in b{color:var(--ok)}#jlog .out b{color:var(--red)}#jlog .sys{color:var(--mute)}
+.steps{counter-reset:s;list-style:none;padding:0;margin:10px 0}
+.steps>li{counter-increment:s;position:relative;padding:10px 0 10px 52px;border-top:1px solid var(--line);max-width:80ch}
+.steps>li::before{content:counter(s);position:absolute;left:0;top:8px;width:36px;height:36px;border-radius:50%;background:var(--red);color:#fff;font-weight:800;display:grid;place-items:center}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:28px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td,.stack tbody th{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}.stack tbody th{padding-inline-start:0;color:var(--ink);font-weight:700}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head>
+<body>
+
+<header class="band" style="border-top-width:10px">
+ <div class="wrap">
+  <h1>MQTT: bitta broker, minglab qurilma</h1>
+  <p class="lede" style="margin-top:14px">IoT va real vaqt tizimlari uchun yengil publish/subscribe protokoli bo‘yicha interaktiv dars: nazariya, broker emulyatori va butun guruh bitta haqiqiy brokerga ulanadigan jonli mashg‘ulot. Pastdagi simulyatorda xabar yuborib ko‘ring.</p>
+  <div class="row" style="margin-top:16px;gap:10px"><button class="pri" data-lesson="0">Dars rejimini boshlash</button><a class="btnlink" href="#jonli">Jonli ulanish</a><a class="btnlink" href="#qollanma">Qo‘llanma</a></div>
+  <div class="ctrl">
+   <div><label for="ptopic">Topic</label><select id="ptopic">
+    <option>home/room1/temperature</option><option>home/room1/humidity</option><option>home/room2/temperature</option><option>factory/machine1/status</option></select></div>
+   <div><label for="pval">Payload</label><input id="pval" type="text" value="24.6" size="8"></div>
+   <button class="pri" id="pub">Publish</button>
+   <button id="auto" aria-pressed="false">Avto rejim</button>
+   <a href="#lab" style="min-height:44px;display:inline-flex;align-items:center;font-weight:700">To‘liq simulyatsiya — Laboratoriya →</a>
+  </div>
+  <div class="fig" id="sim"><svg id="simsvg" role="img" aria-label="Publisher, broker va subscriberlar orasida xabar oqimi"></svg></div>
+  <div class="subs" id="subs"></div>
+ </div>
+</header>
+
+<nav class="scroll" aria-label="Bo‘limlar">
+ <a href="#reja">Dars rejasi</a><a href="#lab">Laboratoriya</a><a href="#jonli">Jonli ulanish</a><a href="#qollanma">Qo‘llanma</a><a href="#muammo">Muammo</a><a href="#nima">MQTT nima</a><a href="#komponent">Komponentlar</a><a href="#topic">Topic va wildcard</a><a href="#qos">QoS</a><a href="#imkon">Imkoniyatlar</a><a href="#versiya">Versiyalar</a><a href="#xavf">Xavfsizlik</a><a href="#taqqos">Taqqoslash</a><a href="#demo">Demo</a><a href="#xulosa">Xulosa</a><a href="#test">Test</a>
+</nav>
+
+<section class="band" id="reja"><div class="wrap sec">
+ <div class="big">80<small>daqiqalik mashg‘ulot rejasi</small></div>
+ <div>
+  <h2>Dars rejasi</h2>
+  <p>Bo‘limlar dars tartibida joylashgan. “Dars rejimi”da har bir bo‘lim alohida ekran bo‘lib chiqadi, ← va → tugmalari bilan almashtiriladi.</p>
+  <table class="stack plan">
+   <thead><tr><th>Bosqich</th><th>Vaqt</th><th>Bo‘lim</th><th>Nima qilinadi</th></tr></thead>
+   <tbody>
+    <tr><td>Kirish</td><td>5 daq</td><td><a href="#">Bosh ekran</a></td><td>Simulyatorda bitta xabar yuborib, pub/sub g‘oyasini ko‘rsatish</td></tr>
+    <tr><td>Muammo va ta’rif</td><td>10 daq</td><td><a href="#muammo">Muammo</a>, <a href="#nima">MQTT nima</a></td><td>HTTP polling va MQTT push farqi, tarix, asosiy raqamlar</td></tr>
+    <tr><td>Arxitektura</td><td>10 daq</td><td><a href="#komponent">Komponentlar</a>, <a href="#topic">Topic</a></td><td>Wildcard testerida <code>+</code> va <code>#</code> ni guruh bilan sinash</td></tr>
+    <tr><td>QoS</td><td>10 daq</td><td><a href="#qos">QoS</a></td><td>“Paket yo‘qolsin” bilan QoS 0, 1, 2 farqini ko‘rsatish</td></tr>
+    <tr><td>Laboratoriya</td><td>15 daq</td><td><a href="#lab">Laboratoriya</a></td><td>Persistent session, LWT, retained — baytlar darajasida</td></tr>
+    <tr><td>Jonli mashg‘ulot</td><td>15 daq</td><td><a href="#jonli">Jonli ulanish</a></td><td>Talabalar telefon yoki noutbukdan sinf brokeriga ulanadi</td></tr>
+    <tr><td>Qo‘shimcha va xavfsizlik</td><td>8 daq</td><td><a href="#imkon">Imkoniyatlar</a>, <a href="#versiya">Versiyalar</a>, <a href="#xavf">Xavfsizlik</a></td><td>5.0 yangiliklari, TLS va ACL</td></tr>
+    <tr><td>Yakun</td><td>7 daq</td><td><a href="#xulosa">Xulosa</a>, <a href="#test">Test</a></td><td>Qo‘llanilish, cheklovlar va 5 savollik test</td></tr>
+   </tbody>
+  </table>
+  <button class="pri" data-lesson="0" style="margin-top:8px">Dars rejimini boshlash</button>
+ </div>
+</div></section>
+
+<section class="band" id="lab"><div class="wrap">
+ <h2>Laboratoriya: MQTT ni ichidan kuzating</h2>
+ <p>Brauzer ichida ishlaydigan broker emulyatori. Clientlarni ulang va uzing, obuna bo‘ling, QoS 0/1/2 va retain bilan xabar yuboring, tarmoqni yomonlashtiring. Har bir paket MQTT 3.1.1 formatida haqiqiy baytlarga kodlanadi: jurnaldagi qatorni bosib, uning tuzilishini ko‘ring.</p>
+ <details><summary style="cursor:pointer;font-weight:700;min-height:32px">Nimalarni sinab ko‘rish mumkin</summary>
+  <ol class="ideas">
+   <li><b>Persistent session:</b> “mobil” ni <i>Uzish</i>, “sensor-1” dan QoS 1 bilan publish qiling, keyin “mobil” ni qayta ulang — navbatdagi xabar yetib keladi.</li>
+   <li><b>LWT va Keep Alive:</b> “sensor-1” uchun <i>Kabel uzildi</i>. Broker 1.5 × 10 = 15 s jimlikdan keyin <code>devices/sensor-1/status = offline</code> ni e’lon qiladi.</li>
+   <li><b>QoS farqi:</b> yo‘qotishni 30–40% qiling va bir xil xabarni QoS 0, 1, 2 bilan yuboring: QoS 0 yo‘qoladi, QoS 1 da DUP takrorlar chiqishi mumkin, QoS 2 aynan bir marta.</li>
+   <li><b>Retained:</b> yangi client qo‘shib <code>devices/#</code> ga obuna bo‘ling — oxirgi holat darhol keladi.</li>
+   <li><b>QoS pasayishi:</b> “dashboard” QoS 0 bilan obuna; QoS 2 publish unga QoS 0 bilan boradi.</li>
+  </ol></details>
+ <div class="labbar">
+  <div><label for="lloss">Paket yo‘qotish: <output id="olloss">0%</output></label><input id="lloss" type="range" min="0" max="50" step="5" value="0"></div>
+  <div><label for="llat">Kechikish: <output id="ollat">600 ms</output></label><input id="llat" type="range" min="150" max="2000" step="50" value="600"></div>
+  <label class="chk"><input id="lping" type="checkbox" checked> PING larni jurnalda yashirish</label>
+  <button id="lreset">Boshidan boshlash</button>
+ </div>
+ <div class="fig" id="labfig"><svg id="labsvg" role="img" aria-label="Broker va clientlar orasidagi paketlar"></svg></div>
+ <div class="cards" id="cards"></div>
+ <details class="nc"><summary>+ Yangi client qo‘shish</summary>
+  <div class="row" style="margin-top:10px"><input type="text" id="nid" placeholder="Client ID, masalan termostat" aria-label="Client ID"><input type="number" id="nka" value="20" min="0" max="120" aria-label="Keep Alive, soniya" style="flex:0 1 110px"><span class="sm">KA, s</span><label class="chk"><input type="checkbox" id="nclean" checked> Clean session</label></div>
+  <div class="row" style="margin-top:6px"><input type="text" id="nwt" placeholder="Will topic (ixtiyoriy)" aria-label="Will topic"><input type="text" id="nwp" placeholder="Will xabar" value="offline" aria-label="Will xabar" style="flex:0 1 110px"><label class="chk"><input type="checkbox" id="nwr" checked> Will retain</label><button class="pri" id="nadd">Qo‘shish va ulash</button></div>
+  <div class="err" id="nerr" aria-live="polite"></div>
+ </details>
+ <div class="labgrid">
+  <div><h3>Paketlar jurnali <span class="sm">(qatorni bosing)</span></h3>
+   <div class="logbox"><table><thead><tr><th>Vaqt</th><th>Yo‘nalish</th><th>Paket</th><th class="r">Bayt</th><th>Holat</th></tr></thead><tbody id="logb"></tbody></table></div></div>
+  <div><h3>Paket tuzilishi</h3><div id="pdet" class="sm">Jurnaldagi paketni tanlang.</div>
+   <h3 style="margin-top:22px">Broker holati</h3><div id="bstate"></div></div>
+ </div>
+ <p class="note sm" style="margin-top:20px">Soddalashtirish: yo‘qolgan paketni bu yerda yuboruvchi taymer bo‘yicha qayta yuboradi (DUP = 1). Haqiqiy MQTT TCP ustida ishlaydi: TCP yo‘qolgan segmentlarni o‘zi tiklaydi, MQTT esa tasdiqlanmagan xabarlarni qayta ulanishda yuboradi. Kafolatlar mantig‘i (dublikat, aynan bir marta) bir xil.</p>
+</div></section>
+
+<section class="band" id="jonli"><div class="wrap">
+ <h2>Jonli ulanish: haqiqiy MQTT broker</h2>
+ <p>Bu bo‘lim emulyator emas: brauzeringiz WebSocket orqali haqiqiy brokerga ulanadi. “Sinf brokeri” shu saytning o‘zida ishlaydi, shuning uchun guruhdagi hamma bir-birining xabarini ko‘radi.</p>
+ <p class="stat"><span>Holat: <span id="jst">ulanmagan</span></span><span id="jcount" class="sm"></span></p>
+ <div class="live">
+  <div class="panel"><h3>1 · Ulanish</h3>
+   <label for="jbroker">Broker</label>
+   <div class="row"><select id="jbroker" style="flex:1 1 220px"></select></div>
+   <div class="row"><input type="text" id="jurl" aria-label="Broker manzili"></div>
+   <div class="row"><input type="text" id="jname" placeholder="Ismingiz, masalan sardor" aria-label="Ismingiz"><input type="text" id="jprefix" aria-label="Topic prefiksi" style="flex:0 1 150px"></div>
+   <div class="row"><label class="chk"><input type="checkbox" id="jwill" checked> LWT: uzilsam “offline”</label><label class="chk"><input type="checkbox" id="jclean" checked> Clean session</label></div>
+   <div class="row"><button class="pri" id="jcon">Ulanish</button><button id="jdis" disabled>Uzish</button></div>
+   <p class="sm" id="jinfo"></p>
+  </div>
+  <div class="panel"><h3>2 · Subscribe va Publish</h3>
+   <div class="row"><input type="text" id="jsf" aria-label="Obuna filtri">
+    <select id="jsq" aria-label="Obuna QoS"><option value="0">QoS 0</option><option value="1" selected>QoS 1</option><option value="2">QoS 2</option></select></div>
+   <div class="row"><button id="jsub" disabled>Subscribe</button><button id="juns" disabled>Unsubscribe</button></div>
+   <div class="row" style="margin-top:12px"><input type="text" id="jpt" aria-label="Publish topic"></div>
+   <div class="row"><input type="text" id="jpp" value="24.6" aria-label="Payload" style="flex:1 1 100px">
+    <select id="jpq" aria-label="Publish QoS"><option value="0">QoS 0</option><option value="1" selected>QoS 1</option><option value="2">QoS 2</option></select>
+    <label class="chk"><input type="checkbox" id="jpr"> Retain</label><button class="pri" id="jpub" disabled>Publish</button></div>
+   <div class="row" style="margin-top:12px"><button id="jsens" aria-pressed="false" disabled>Sensor taqlidi: har 2 s harorat</button></div>
+   <div class="err" id="jerr" aria-live="polite"></div>
+  </div>
+ </div>
+ <div class="panel" style="margin-top:18px"><h3 style="display:flex;justify-content:space-between;gap:10px;align-items:center">Xabarlar jurnali <button id="jclr" style="min-height:36px;font-size:14px">Tozalash</button></h3><ul id="jlog"><li class="sys">Ulanganingizdan keyin kelgan va yuborilgan xabarlar shu yerda ko‘rinadi.</li></ul></div>
+</div></section>
+
+<section class="band" id="qollanma"><div class="wrap">
+ <h2>Qo‘llanma: simulyatsiya va jonli ulanishni qanday ishlatish</h2>
+ <div class="cols">
+  <div>
+   <h3>Jonli ulanish — dars davomida</h3>
+   <ol class="steps">
+    <li><b>Darsdan 5 daqiqa oldin saytni oching.</b> Bepul serverda sayt 15 daqiqa ishlatilmasa “uxlaydi”, birinchi ochilishda uyg‘onishi taxminan 1 daqiqa oladi.</li>
+    <li><b>Manzilni talabalarga bering.</b> Ular telefon yoki noutbukda saytni ochib, “Jonli ulanish” bo‘limiga o‘tadi.</li>
+    <li><b>Hamma ismini yozib “Ulanish”ni bosadi.</b> Broker — “Sinf brokeri (shu sayt)”. Yuqorida guruhdagi ulangan clientlar soni chiqadi.</li>
+    <li><b>Obuna:</b> hamma <code>dars/#</code> ga Subscribe qiladi. Shundan keyin guruhdagi har bir xabar hammada ko‘rinadi.</li>
+    <li><b>Publish:</b> bir talaba “Sensor taqlidi”ni yoqadi — hamma ekranida harorat har 2 soniyada yangilanadi. Bu IoT sensorining aynan o‘zi.</li>
+    <li><b>Wildcard mashqi:</b> Unsubscribe qilib, <code>dars/+/temperature</code> ga obuna bo‘ling — endi faqat haroratlar keladi.</li>
+    <li><b>Retained:</b> o‘qituvchi <code>dars/eshik</code> = <code>ochiq</code> ni Retain bilan yuboradi. Keyin ulangan talaba ham uni darhol oladi.</li>
+    <li><b>LWT:</b> talaba brauzer tabini yopadi — qolganlar <code>dars/holat/&lt;ism&gt;</code> = <code>offline</code> ni ko‘radi. “Uzish” tugmasi esa toza DISCONNECT yuboradi, unda Will chiqmaydi — farqini so‘rang.</li>
+   </ol>
+   <p class="note">Sinf brokeri ochiq va parolsiz: u faqat dars uchun. Shaxsiy ma’lumot yubormang. Payload 2 KB bilan cheklangan, server qayta ishga tushsa retained xabarlar o‘chadi.</p>
+  </div>
+  <div>
+   <h3>Laboratoriya (emulyator)</h3>
+   <ol class="steps">
+    <li><b>Clientlar kartasi:</b> Ulanish / Uzish / “Kabel uzildi”. Clean belgisi olib tashlansa, session persistent bo‘ladi.</li>
+    <li><b>Tarmoq:</b> “Paket yo‘qotish” va “Kechikish” slayderlari. Sekinlashtirib, har bir paket qanday uchishini ko‘rsating.</li>
+    <li><b>Jurnal:</b> qatorni bosing — o‘ngda paketning baytlari: fixed header, remaining length, Packet ID, payload.</li>
+    <li><b>Tayyor mashqlar</b> “Nimalarni sinab ko‘rish mumkin” ro‘yxatida: persistent session, LWT, QoS, retained.</li>
+   </ol>
+   <h3 style="margin-top:20px">Boshqa dasturlardan ulanish</h3>
+   <ol class="steps">
+    <li><b>MQTTX</b> (bepul desktop ilova): New Connection → Host <code>wss://</code> + sayt domeni, Port <code>443</code>, Path <code>/mqtt</code>. Topiclar o‘sha: <code>dars/#</code>.</li>
+    <li><b>Terminal (mosquitto)</b> WebSocket bilan ishlamaydi. Uning uchun saytda broker sifatida <i>test.mosquitto.org</i> ni tanlang va terminalda: <code>mosquitto_sub -h test.mosquitto.org -t 'urdu-di941/dars/#' -v</code></li>
+    <li><b>Ulanmasa:</b> sayt uyg‘onishini kuting va sahifani yangilang. Universitet tarmog‘i 8081/8084/8884 portlarni to‘sishi mumkin — sinf brokeri esa oddiy 443 port orqali ishlaydi.</li>
+   </ol>
+  </div>
+ </div>
+</div></section>
+
+<section class="band" id="muammo"><div class="wrap sec">
+ <div class="big">HTTP<small>har bir qiymat uchun alohida so‘rov — IoT uchun qimmat</small></div>
+ <div>
+  <h2>IoT muhitida aloqa nega qiyin?</h2>
+  <div class="grid">
+   <div><h3>Qurilmalar</h3><p>Batareya bilan ishlaydi, kam CPU va RAM, soni tez o‘sadi.</p></div>
+   <div><h3>Tarmoq</h3><p>Cheklangan o‘tkazuvchanlik, uzilishlar va yuqori kechikish; mobil va sun’iy yo‘ldosh kanallari.</p></div>
+   <div><h3>Ilovalar</h3><p>Yangi qiymat darhol kerak; bitta manba, ko‘p iste’molchi.</p></div>
+  </div>
+  <p>Har bir qiymat uchun alohida HTTP so‘rov, to‘liq sarlavha va yangi ulanish ham trafikni, ham energiyani ko‘p sarflaydi. Kerak bo‘lgani: <b>kichik paketlar, push yetkazish, uzilishga chidamlilik va kam energiya</b>.</p>
+  <table class="stack">
+   <thead><tr><th></th><th>Request/Response (HTTP)</th><th>Publish/Subscribe (MQTT)</th></tr></thead>
+   <tbody>
+    <tr><th>Kim kimni biladi</th><td>Mijoz serverni to‘g‘ridan-to‘g‘ri biladi</td><td>Taraflar bir-birini bilmaydi, oraliqda broker</td></tr>
+    <tr><th>Yangi qiymat</th><td>Har safar qayta so‘rash kerak (polling)</td><td>Broker darhol push qiladi</td></tr>
+    <tr><th>Misol</th><td><code>GET /temperature</code> → <code>200 OK · 24.6</code></td><td>Sensor <code>home/room1/temperature</code> ga publish qiladi, broker tarqatadi</td></tr>
+   </tbody>
+  </table>
+  <p>Pub/sub uch xil ajralish beradi: <b>fazoviy</b> (taraflar bir-birining manzilini bilmaydi), <b>vaqt bo‘yicha</b> (bir vaqtda onlayn bo‘lish shart emas — sessiya va retained xabar orqali) va <b>sinxronlik bo‘yicha</b> (publisher javob kutib to‘xtab qolmaydi).</p>
+ </div>
+</div></section>
+
+<section class="band" id="nima"><div class="wrap sec">
+ <div class="big">2 bayt<small>boshqaruv paketi sarlavhasining minimal hajmi</small></div>
+ <div>
+  <h2>MQTT nima?</h2>
+  <p><b>TCP/IP kabi ishonchli transport ustida ishlaydigan yengil publish/subscribe xabar almashish protokoli.</b> Nomi an’anaviy ravishda <i>Message Queuing Telemetry Transport</i> deb ochiladi, bugun esa “MQTT” rasmiy nom sifatida ishlatiladi.</p>
+  <div class="grid">
+   <div><h3>Ikkilik format</h3><p>Minimal sarlavha, matnli header yo‘q.</p></div>
+   <div><h3>Bitta doimiy ulanish</h3><p>Har xabar uchun so‘rov-javob sikli yo‘q.</p></div>
+   <div><h3>QoS 0 · 1 · 2</h3><p>Uchta yetkazish kafolati darajasi.</p></div>
+   <div><h3>Port 1883 / 8883</h3><p>Standart port; TLS bilan 8883. Asosiy soha — M2M va IoT.</p></div>
+  </div>
+  <h3 style="margin-top:22px">Tarix: 1999-yildan xalqaro standartgacha</h3>
+  <div class="tl">
+   <div><b>1999</b><span>Andy Stanford-Clark (IBM) va Arlen Nipper (Arcom) birinchi versiyani yaratadi</span></div>
+   <div><b>2010</b><span>MQTT 3.1 spetsifikatsiyasi (IBM, Eurotech)</span></div>
+   <div><b>2013</b><span>OASIS MQTT texnik qo‘mitasi ishga tushadi</span></div>
+   <div><b>2014</b><span>MQTT 3.1.1 — OASIS Standard</span></div>
+   <div><b>2016</b><span>ISO/IEC 20922 xalqaro standarti</span></div>
+   <div><b>2019</b><span>MQTT 5.0 — OASIS Standard</span></div>
+  </div>
+  <p class="note">Dastlabki maqsad: sanoat qurilmalaridagi yuzlab xususiy poll/response protokollarini yagona yengil yechim bilan almashtirish. 3.1.1 bekor qilinmagan — 3.1.1 ham, 5.0 ham amalda ishlatiladi.</p>
+ </div>
+</div></section>
+
+<section class="band" id="komponent"><div class="wrap sec">
+ <div class="big">6<small>asosiy tushuncha</small></div>
+ <div>
+  <h2>Asosiy komponentlar</h2>
+  <div class="grid">
+   <div><h3>Client</h3><p>Brokerga ulanadigan har qanday qurilma yoki dastur: sensor, backend, brauzer.</p></div>
+   <div><h3>Broker</h3><p>Xabarlarni qabul qiladi, filtrlaydi va obunachilarga yetkazadi. Misollar: Mosquitto, EMQX, HiveMQ.</p></div>
+   <div><h3>Publisher</h3><p>Topicga xabar yuboradigan client roli.</p></div>
+   <div><h3>Subscriber</h3><p>Topic filtriga obuna bo‘lib, xabar oladigan client roli.</p></div>
+   <div><h3>Topic</h3><p>Yo‘nalishni belgilovchi ierarxik satr: <code>home/room1/temperature</code>.</p></div>
+   <div><h3>Message</h3><p>Topic + payload (ixtiyoriy baytlar) + QoS + retain bayrog‘i.</p></div>
+  </div>
+  <p>Bitta client bir vaqtda ham publisher, ham subscriber bo‘lishi mumkin: masalan, termostat haroratni publish qiladi va buyruq topiciga obuna bo‘ladi.</p>
+  <p>Broker vazifalari: clientlar ulanishini boshqarish, subscription filterlarni saqlash, xabarni mos subscriberlarga yo‘naltirish, QoS, retained, LWT va sessiyalarni yuritish.</p>
+ </div>
+</div></section>
+
+<section class="band" id="topic"><div class="wrap sec">
+ <div class="big">+ #<small>faqat SUBSCRIBE filtrida ishlatiladi</small></div>
+ <div>
+  <h2>Topic ierarxiyasi va wildcard filterlar</h2>
+  <p>Topic darajalari <code>/</code> bilan ajratiladi: <code>home</code> / <code>room1</code> / <code>temperature</code>. <b><code>+</code></b> bitta darajani almashtiradi, <b><code>#</code></b> esa qolgan barcha darajalarni (u filtrning oxirida turishi shart). PUBLISH qilinayotgan topic nomida wildcard ishlatilmaydi.</p>
+  <label for="filt">Subscription filtrini yozing</label>
+  <input id="filt" type="text" value="home/+/temperature" style="width:100%;max-width:420px;font-family:ui-monospace,Menlo,monospace">
+  <div class="chips" id="fchips"></div>
+  <div class="err" id="ferr" aria-live="polite"></div>
+  <ul class="res" id="fres"></ul>
+ </div>
+</div></section>
+
+<section class="band" id="qos"><div class="wrap sec">
+ <div class="big">QoS<small>har segmentda alohida: publisher → broker va broker → subscriber</small></div>
+ <div>
+  <h2>Yetkazish kafolati: QoS 0, 1, 2</h2>
+  <p>Darajani tanlang va paketlar almashinuvini qadamma-qadam ko‘ring. “Paket yo‘qolsin” tugmasi tarmoqdagi uzilishni taqlid qiladi.</p>
+  <div class="ctrl">
+   <div style="flex-direction:row;gap:6px" role="group" aria-label="QoS darajasi"><button data-q="0" aria-pressed="true">QoS 0</button><button data-q="1" aria-pressed="false">QoS 1</button><button data-q="2" aria-pressed="false">QoS 2</button></div>
+   <button id="loss" aria-pressed="false">Paket yo‘qolsin</button>
+   <button class="pri" id="step">Keyingi qadam</button>
+   <button id="playq">Boshidan o‘ynash</button>
+  </div>
+  <h3 id="qtitle"></h3>
+  <div class="fig" id="seq" style="margin-top:10px"><svg id="seqsvg" role="img" aria-label="Paketlar ketma-ketligi diagrammasi"></svg></div>
+  <ol class="log" id="qlog"></ol>
+  <table class="stack" style="margin-top:22px">
+   <thead><tr><th>Mezon</th><th>QoS 0</th><th>QoS 1</th><th>QoS 2</th></tr></thead>
+   <tbody>
+    <tr><th>Kafolat</th><td>At most once: ko‘pi bilan 1 marta</td><td>At least once: kamida 1 marta</td><td>Exactly once: aynan 1 marta (protokol darajasida)</td></tr>
+    <tr><th>Tasdiq paketlari</th><td>Yo‘q (faqat PUBLISH)</td><td>PUBACK</td><td>PUBREC, PUBREL, PUBCOMP</td></tr>
+    <tr><th>Dublikat</th><td>Yo‘q, lekin xabar yo‘qolishi mumkin</td><td>Mumkin</td><td>Yo‘q (protokol doirasida)</td></tr>
+    <tr><th>Overhead, kechikish</th><td>Eng kam</td><td>O‘rtacha</td><td>Eng yuqori (4 paket)</td></tr>
+    <tr><th>Odatiy qo‘llanish</th><td>Tez-tez telemetriya</td><td>Hodisalar, signallar</td><td>To‘lov, buyruqlar</td></tr>
+   </tbody>
+  </table>
+  <p class="note">Subscriberga yetkaziladigan QoS publish QoS va subscribe QoS ning kichigidan oshmaydi. Masalan, QoS 2 bilan publish qilingan xabar QoS 1 obunachiga QoS 1 bilan boradi.</p>
+ </div>
+</div></section>
+
+<section class="band" id="imkon"><div class="wrap sec">
+ <div class="big">1.5×<small>Keep Alive davridan uzoq jimlik bo‘lsa, broker ulanishni uzadi</small></div>
+ <div>
+  <h2>Retained, LWT, sessiya, Keep Alive</h2>
+  <div class="grid">
+   <div><h3>Retained message</h3><div class="flow"><span>retain = 1</span><i>→</i><span>broker oxirgisini saqlaydi</span><i>→</i><span>yangi subscriber darhol oladi</span></div><p>Holat topiclari uchun: eshik, chiroq, qurilma holati.</p></div>
+   <div><h3>Last Will and Testament</h3><div class="flow"><span>CONNECT + Will</span><i>→</i><span>kutilmagan uzilish</span><i>→</i><span>broker Will ni publish qiladi</span></div><p>Status topicida avtomatik “offline” chiqadi.</p></div>
+   <div><h3>Persistent session</h3><div class="flow"><span>client oflayn</span><i>→</i><span>broker obuna va xabarlarni saqlaydi</span><i>→</i><span>ulanganda yetkaziladi</span></div><p>Clean Session = 0 (3.1.1) · Session Expiry Interval (5.0).</p></div>
+   <div><h3>Keep Alive</h3><div class="flow"><span>PINGREQ</span><i>→</i><span>PINGRESP</span></div><p>Yarim ochiq ulanishlarni aniqlaydi: 1.5 × Keep Alive jimlikdan keyin uziladi.</p></div>
+  </div>
+ </div>
+</div></section>
+
+<section class="band" id="versiya"><div class="wrap sec">
+ <div class="big">5.0<small>aniqroq diagnostika, trafik tejash, katta tizimlarda boshqaruv</small></div>
+ <div>
+  <h2>MQTT 3.1.1 va MQTT 5.0</h2>
+  <table class="stack">
+   <thead><tr><th>Imkoniyat</th><th>MQTT 3.1.1</th><th>MQTT 5.0</th></tr></thead>
+   <tbody>
+    <tr><th>Xato diagnostikasi</th><td>Cheklangan (CONNACK, SUBACK kodlari)</td><td>Reason Code va Reason String</td></tr>
+    <tr><th>Metadata</th><td>Yo‘q</td><td>User Properties (kalit-qiymat juftliklari)</td></tr>
+    <tr><th>Sessiya</th><td>Clean Session bayrog‘i</td><td>Clean Start + Session Expiry Interval</td></tr>
+    <tr><th>Xabar muddati</th><td>Yo‘q</td><td>Message Expiry Interval</td></tr>
+    <tr><th>Topic Alias</th><td>Yo‘q</td><td>Uzun topic o‘rniga qisqa son</td></tr>
+    <tr><th>Flow control</th><td>Yo‘q</td><td>Receive Maximum, Maximum Packet Size</td></tr>
+   </tbody>
+  </table>
+  <p>Hamma broker va kutubxona barcha xususiyatlarni bir xil darajada qo‘llab-quvvatlamaydi — loyihadan oldin tekshiring.</p>
+ </div>
+</div></section>
+
+<section class="band" id="xavf"><div class="wrap sec">
+ <div class="big">8883<small>TLS shifrlangan MQTT porti</small></div>
+ <div>
+  <h2>Xavfsizlik qatlamlari</h2>
+  <div class="grid">
+   <div><h3>1 · TLS</h3><p>Trafik shifrlanadi, broker sertifikati tekshiriladi.</p></div>
+   <div><h3>2 · Autentifikatsiya</h3><p>Kim ulanyapti? Client ID, username/parol yoki X.509 sertifikat.</p></div>
+   <div><h3>3 · Avtorizatsiya (ACL)</h3><p>Qaysi topicga publish yoki subscribe qilish mumkin?</p></div>
+  </div>
+  <p class="note"><b>Xavf — ochiq broker.</b> Anonim kirish yoqilgan va ACL bo‘lmasa, istalgan odam <code>#</code> ga obuna bo‘lib hamma xabarni o‘qiy oladi va buyruq topiclariga yozadi.</p>
+  <p><b>Amaliyot:</b> anonim kirishni o‘chiring; har bir clientga alohida credential bering; ACL da minimal huquq; brokerni himoyasiz holda ochiq internetga chiqarmang; qurilmadagi kalitlarni xavfsiz saqlang.</p>
+ </div>
+</div></section>
+
+<section class="band" id="taqqos"><div class="wrap sec">
+ <div class="big">4<small>protokol yonma-yon</small></div>
+ <div>
+  <h2>MQTT, HTTP, WebSocket, AMQP</h2>
+  <table class="stack">
+   <thead><tr><th></th><th>MQTT</th><th>HTTP</th><th>WebSocket</th><th>AMQP</th></tr></thead>
+   <tbody>
+    <tr><th>Model</th><td>Pub/sub, broker orqali</td><td>Request/response</td><td>Ikki tomonlama kanal, xabar modeli yo‘q</td><td>Navbat va routing (brokerga bog‘liq)</td></tr>
+    <tr><th>Overhead</th><td>Kichik sarlavha, doimiy ulanish</td><td>Har so‘rovda sarlavha</td><td>Handshake dan keyin kichik freymlar</td><td>Boyroq protokol, og‘irroq</td></tr>
+    <tr><th>Qo‘llanish</th><td>IoT telemetriya, hodisalar</td><td>Web API, REST</td><td>Brauzerda real-time UI</td><td>Korporativ xabar integratsiyasi</td></tr>
+    <tr><th>Kuchli tomoni</th><td>QoS, retained, LWT, kam trafik</td><td>Universal, keng ekotizim, cache</td><td>Brauzerda oddiy push</td><td>Boy routing va ishonchlilik</td></tr>
+    <tr><th>Cheklovi</th><td>Murakkab routing va so‘rov yo‘q</td><td>Push uchun qo‘shimcha texnika kerak (polling, SSE)</td><td>QoS, topic kabilarni ilova belgilaydi</td><td>Resurs va murakkablik yuqori</td></tr>
+   </tbody>
+  </table>
+  <p>MQTT WebSocket transporti ustida ham ishlay oladi (broker qo‘llasa) — bu brauzer clientlari uchun qulay.</p>
+ </div>
+</div></section>
+
+<section class="band" id="demo"><div class="wrap sec">
+ <div class="big">1883<small>Mosquitto standart porti</small></div>
+ <div>
+  <h2>Amaliy demo: Eclipse Mosquitto</h2>
+  <h3>1 · O‘rnatish (Ubuntu/Linux)</h3>
+  <div class="code"><pre><code>sudo apt update
+sudo apt install mosquitto mosquitto-clients</code></pre><button class="cp">Copy</button></div>
+  <h3>2 · Terminal 1: subscriber</h3>
+  <div class="code"><pre><code>mosquitto_sub -h localhost -t home/room1/temperature -v</code></pre><button class="cp">Copy</button></div>
+  <h3>3 · Terminal 2: publisher</h3>
+  <div class="code"><pre><code>mosquitto_pub -h localhost -t home/room1/temperature -m "24.6"</code></pre><button class="cp">Copy</button></div>
+  <h3>Terminal 1 dagi natija</h3>
+  <div class="code"><pre><code>home/room1/temperature 24.6</code></pre></div>
+  <p><code>-h</code> broker manzili, <code>-t</code> topic, <code>-m</code> payload, <code>-v</code> topic nomini ham chiqaradi. Wildcard bilan sinab ko‘ring: <code>mosquitto_sub -h localhost -t 'home/#' -v</code>.</p>
+  <p class="note">Mosquitto 2.x da listener sozlanmagan bo‘lsa, broker faqat localhost ulanishlarini qabul qiladi.</p>
+ </div>
+</div></section>
+
+<section class="band" id="xulosa"><div class="wrap sec">
+ <div class="big">IoT<small>uchun yengil xabar tashuvchi qatlam</small></div>
+ <div>
+  <h2>Qo‘llanilish, cheklovlar va xulosa</h2>
+  <table class="stack">
+   <thead><tr><th>Qo‘llanilish</th><th>Misol</th></tr></thead>
+   <tbody>
+    <tr><td>Aqlli uy</td><td>chiroq, termostat, eshik sensorlari</td></tr>
+    <tr><td>Industrial IoT</td><td>stanok holati, ishlab chiqarish telemetriyasi</td></tr>
+    <tr><td>Aqlli qishloq xo‘jaligi</td><td>tuproq namligi, sug‘orishni boshqarish</td></tr>
+    <tr><td>Sensor monitoring</td><td>harorat, havo sifati, energiya sarfi</td></tr>
+    <tr><td>Telemetriya</td><td>transport va qurilma holati</td></tr>
+    <tr><td>Ulangan qurilmalar</td><td>masofadan boshqarish, buyruq topiclari</td></tr>
+   </tbody>
+  </table>
+  <h3 style="margin-top:20px">Cheklovlar</h3>
+  <div class="grid">
+   <div><h3>Yagona nosozlik nuqtasi</h3><p>Broker redundant joylashtirilmasa.</p></div>
+   <div><h3>Masshtablash</h3><p>Broker infratuzilmasi kengaytirishni talab qilishi mumkin.</p></div>
+   <div><h3>Payload sxemasi</h3><p>Validatsiya odatda ilova darajasida.</p></div>
+   <div><h3>Topic dizayni va ACL</h3><p>Ehtiyotkor boshqaruv talab qiladi.</p></div>
+   <div><h3>QoS bepul emas</h3><p>Kechikish va overhead ortadi.</p></div>
+   <div><h3>Hard real-time emas</h3><p>MQTT vaqt kafolatini o‘zi bermaydi.</p></div>
+  </div>
+  <p class="note"><b>Xulosa.</b> MQTT yengil, uzilishga chidamli va kengayuvchan. Ko‘p qurilma, beqaror tarmoq va push yetkazish kerak bo‘lgan telemetriyada tanlanadi. Qat’iy real-time kafolati esa tizim darajasida alohida loyihalanadi; TLS, ACL va broker redundansiyasiga e’tibor bering.</p>
+ </div>
+</div></section>
+
+<section class="band" id="test"><div class="wrap sec">
+ <div class="big">?<small>o‘zingizni tekshiring</small></div>
+ <div><h2>Qisqa test</h2><div id="quiz"></div><p id="score" style="font-weight:700;margin-top:12px"></p></div>
+</div></section>
+
+<footer>MQTT protokoli · Real-Time Systems · Urganch davlat universiteti, Dasturiy injiniring, DI 941-23</footer>
+<div id="lbar" hidden><span class="prog" id="lprog"></span><button id="lprev" aria-label="Oldingi bo‘lim">←</button><span class="t" id="ltitle"></span><span class="n" id="lnum"></span><button id="lnext" aria-label="Keyingi bo‘lim">→</button><button id="lexit">Chiqish</button></div>
+<script src="vendor/mqtt.min.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* ---------- Dars rejimi ---------- */
+const secs=[...document.querySelectorAll('header.band,section.band')];let li=-1;
+const title=s=>(s.querySelector('h1,h2')||{}).textContent||'';
+function go(i){li=Math.max(0,Math.min(secs.length-1,i));secs.forEach((s,k)=>s.classList.toggle('cur',k===li));
+ $('#ltitle').textContent=title(secs[li]);$('#lnum').textContent=(li+1)+' / '+secs.length;$('#lprog').style.width=((li+1)/secs.length*100)+'%';
+ $('#lprev').disabled=li===0;$('#lnext').disabled=li===secs.length-1;window.scrollTo(0,0);window.dispatchEvent(new Event('resize'))}
+function start(i){document.body.classList.add('lesson');$('#lbar').hidden=false;go(i||0)}
+function stop(){const s=secs[li];document.body.classList.remove('lesson');secs.forEach(x=>x.classList.remove('cur'));$('#lbar').hidden=true;li=-1;if(s)s.scrollIntoView()}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-lesson]');if(b)start(+b.dataset.lesson);
+ const a=e.target.closest('a[href^="#"]');if(a&&li>=0){const id=a.getAttribute('href').slice(1),k=id?secs.findIndex(s=>s.id===id):0;if(k>=0){e.preventDefault();go(k)}}});
+$('#lprev').onclick=()=>go(li-1);$('#lnext').onclick=()=>go(li+1);$('#lexit').onclick=stop;
+document.addEventListener('keydown',e=>{if(li<0||/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName))return;
+ if(e.key==='ArrowRight'||e.key==='PageDown'){e.preventDefault();go(li+1)}else if(e.key==='ArrowLeft'||e.key==='PageUp'){e.preventDefault();go(li-1)}else if(e.key==='Escape')stop()});
+
+/* ---------- Jonli ulanish ---------- */
+const served=/^https?:$/.test(location.protocol);
+const BROKERS=[];
+if(served)BROKERS.push({n:'Sinf brokeri (shu sayt)',u:(location.protocol==='https:'?'wss://':'ws://')+location.host+'/mqtt',pre:'dars'});
+BROKERS.push({n:'broker.emqx.io (ommaviy)',u:'wss://broker.emqx.io:8084/mqtt',pre:'urdu-di941/dars'},
+ {n:'broker.hivemq.com (ommaviy)',u:'wss://broker.hivemq.com:8884/mqtt',pre:'urdu-di941/dars'},
+ {n:'test.mosquitto.org (ommaviy)',u:'wss://test.mosquitto.org:8081',pre:'urdu-di941/dars'});
+$('#jbroker').innerHTML=BROKERS.map((b,i)=>`<option value="${i}">${esc(b.n)}</option>`).join('');
+const rnd=Math.random().toString(36).slice(2,6);
+let name=()=>($('#jname').value.trim().toLowerCase().replace(/[^a-z0-9_-]/g,'')||'mehmon').slice(0,16);
+function setBroker(){const b=BROKERS[+$('#jbroker').value];$('#jurl').value=b.u;$('#jprefix').value=b.pre;fillTopics()}
+function fillTopics(){const p=$('#jprefix').value.trim()||'dars';$('#jsf').value=p+'/#';$('#jpt').value=`${p}/${name()}/temperature`}
+$('#jbroker').onchange=setBroker;$('#jprefix').oninput=fillTopics;$('#jname').oninput=fillTopics;setBroker();
+try{const n=localStorage.getItem('mqtt-dars-ism');if(n){$('#jname').value=n;fillTopics()}}catch(e){}
+const jlog=$('#jlog');
+function log(cls,html){if(jlog.querySelector('.sys:only-child'))jlog.innerHTML='';const x=document.createElement('li');x.className=cls;
+ x.innerHTML=`<span class="t">${new Date().toLocaleTimeString()}</span>${html}`;jlog.prepend(x);while(jlog.children.length>200)jlog.lastChild.remove()}
+const st=(t,c)=>{$('#jst').textContent=t;$('#jst').className=c||''};
+const err=t=>$('#jerr').textContent=t||'';
+const en=on=>{['jdis','jsub','juns','jpub','jsens'].forEach(i=>$('#'+i).disabled=!on);['jcon','jbroker','jurl','jname','jprefix','jwill','jclean'].forEach(i=>$('#'+i).disabled=on)};
+let cl=null,sens=0,will='';
+if(typeof mqtt==='undefined'){st('mqtt.js yuklanmadi','err');$('#jinfo').textContent='Jonli ulanish uchun saytni serverdan oching (masalan, Render manzili yoki npm start).';$('#jcon').disabled=true}
+$('#jcon').onclick=()=>{err('');const url=$('#jurl').value.trim();if(!/^wss?:\/\//.test(url))return err('Manzil ws:// yoki wss:// bilan boshlanishi kerak.');
+ const nm=name(),p=$('#jprefix').value.trim()||'dars';try{localStorage.setItem('mqtt-dars-ism',$('#jname').value.trim())}catch(e){}
+ will=`${p}/holat/${nm}`;
+ const o={clientId:`${nm}-${rnd}`,clean:$('#jclean').checked,keepalive:30,protocolVersion:4,reconnectPeriod:0,connectTimeout:15000};
+ if($('#jwill').checked)o.will={topic:will,payload:'offline',qos:1,retain:false};
+ st('ulanmoqda…');log('sys',`CONNECT → ${esc(url)} · Client ID: <b>${esc(o.clientId)}</b>`);
+ try{cl=mqtt.connect(url,o)}catch(e){st('xato','err');return err(e.message)}
+ cl.on('connect',a=>{st('onlayn','on');en(true);log('sys',`CONNACK · Session Present = ${a&&a.sessionPresent?1:0}`);
+  if($('#jwill').checked)cl.publish(will,'online',{qos:1});});
+ cl.on('message',(t,m,pk)=>log('in',`<b>← ${esc(t)}</b> = ${esc(m.toString().slice(0,300))} <span class="t">QoS ${pk.qos}${pk.retain?' · retained':''}${pk.dup?' · DUP':''}</span>`));
+ cl.on('error',e=>{st('xato','err');err(e.message);log('sys',esc('Xato: '+e.message))});
+ cl.on('close',()=>{clearInterval(sens);sens=0;$('#jsens').setAttribute('aria-pressed','false');en(false);if($('#jst').className!=='err')st('uzildi');log('sys','Ulanish yopildi');cl&&cl.end(true);cl=null});
+};
+$('#jdis').onclick=()=>{if(cl)cl.end()};
+$('#jsub').onclick=()=>{const f=$('#jsf').value.trim(),q=+$('#jsq').value;if(!f)return err('Filtr bo‘sh.');err('');
+ cl.subscribe(f,{qos:q},(e,g)=>log('sys',e?esc('SUBSCRIBE xato: '+e.message):`SUBACK · ${esc(f)} · berilgan QoS ${g&&g[0]?g[0].qos:q}`))};
+$('#juns').onclick=()=>{const f=$('#jsf').value.trim();cl.unsubscribe(f,()=>log('sys','UNSUBACK · '+esc(f)))};
+function pub(t,m,q,r,quiet){cl.publish(t,m,{qos:q,retain:r},e=>{if(e)return log('sys',esc('Xato: '+e.message));if(!quiet)log('out',`<b>→ ${esc(t)}</b> = ${esc(m)} <span class="t">QoS ${q}${r?' · retain':''}${q===1?' · PUBACK olindi':q===2?' · PUBCOMP olindi':''}</span>`)})}
+$('#jpub').onclick=()=>{const t=$('#jpt').value.trim();if(!t||/[+#]/.test(t))return err('Topic bo‘sh yoki unda + / # bor.');err('');pub(t,$('#jpp').value,+$('#jpq').value,$('#jpr').checked)};
+$('#jsens').onclick=e=>{const b=e.currentTarget,on=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',on);clearInterval(sens);sens=0;
+ if(on){const t=`${$('#jprefix').value.trim()||'dars'}/${name()}/temperature`;let v=22+Math.random()*3;const tick=()=>{if(!cl)return;v+=(Math.random()-.5)*.6;pub(t,v.toFixed(1),0,false)};tick();sens=setInterval(tick,2000)}};
+$('#jclr').onclick=()=>jlog.innerHTML='';
+async function stats(){if(!served)return;try{const r=await fetch('api/stats',{cache:'no-store'});if(!r.ok)return;const d=await r.json();
+ $('#jcount').textContent=`Sinf brokerida hozir ${Number(d.clients)||0} ta client`}catch(e){}}
+stats();setInterval(stats,8000);
+}
+</script>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function match(f,t){const a=f.split('/'),b=t.split('/');for(let i=0;i<a.length;i++){if(a[i]==='#')return true;if(i>=b.length)return false;if(a[i]!=='+'&&a[i]!==b[i])return false}return a.length===b.length}
+function valid(f){if(!f)return 'Filtr bo‘sh bo‘lmasin.';const p=f.split('/');for(let i=0;i<p.length;i++){const x=p[i];if(x.includes('#')&&(x!=='#'||i!==p.length-1))return '# faqat oxirgi daraja sifatida, yolg‘iz turishi kerak.';if(x.includes('+')&&x!=='+')return '+ butun darajani egallashi kerak (masalan, home/+/temperature).'}return ''}
+
+/* ---------- Simulyator ---------- */
+const pubs=[{n:'Sensor 1',t:'room1'},{n:'Sensor 2',t:'room2'},{n:'Stanok',t:'factory'}];
+const subs=[{n:'Dashboard',f:'home/+/temperature',v:'—'},{n:'Mobil ilova',f:'home/room1/#',v:'—'},{n:'Logger',f:'home/#',v:'—'}];
+let packets=[],hit=[],svg=$('#simsvg'),box=$('#sim');
+function pubIndex(t){return t.startsWith('factory')?2:t.includes('room2')?1:0}
+function layout(){const W=box.clientWidth,H=box.clientHeight,v=W<560;
+ if(v){return{W,H,v,P:pubs.map((_,i)=>[W*(i+1)/4,60]),B:[W/2,H/2],S:subs.map((_,i)=>[W*(i+1)/4,H-70])}}
+ return{W,H,v,P:pubs.map((_,i)=>[W*.13,H*(i+1)/4]),B:[W/2,H/2],S:subs.map((_,i)=>[W*.87,H*(i+1)/4])}}
+function node(x,y,lab,sub,col,r){return `<g><circle cx="${x}" cy="${y+3}" r="${r}" fill="#000" opacity=".12"/><circle cx="${x}" cy="${y}" r="${r}" fill="${col}"/><circle cx="${x-r*.3}" cy="${y-r*.35}" r="${r*.35}" fill="#fff" opacity=".25"/><text x="${x}" y="${y+r+18}" text-anchor="middle" font-size="13" font-weight="700" fill="var(--ink)">${esc(lab)}</text>${sub?`<text x="${x}" y="${y+r+34}" text-anchor="middle" font-size="12" fill="var(--mute)">${esc(sub)}</text>`:''}</g>`}
+function draw(now){const L=layout();let s='';
+ const [bx,by]=L.B;
+ L.P.forEach(([x,y])=>s+=`<line x1="${x}" y1="${y}" x2="${bx}" y2="${by}" stroke="var(--line)" stroke-width="2"/>`);
+ L.S.forEach(([x,y],i)=>s+=`<line x1="${bx}" y1="${by}" x2="${x}" y2="${y}" stroke="${hit[i]?'var(--ok)':'var(--line)'}" stroke-width="${hit[i]?3:2}"/>`);
+ L.P.forEach(([x,y],i)=>s+=node(x,y,pubs[i].n,L.v?'':'publisher','#6b6b6b',L.v?16:20));
+ L.S.forEach(([x,y],i)=>s+=node(x,y,subs[i].n,L.v?'':'subscriber','#111',L.v?16:20));
+ s+=`<rect x="${bx-58}" y="${by-34}" width="116" height="68" rx="8" fill="#000" opacity=".12" transform="translate(0 4)"/><rect x="${bx-58}" y="${by-34}" width="116" height="68" rx="8" fill="#e4002b"/><text x="${bx}" y="${by-4}" text-anchor="middle" font-size="17" font-weight="800" fill="#fff">BROKER</text><text x="${bx}" y="${by+16}" text-anchor="middle" font-size="12" fill="#fff" opacity=".9">topic bo‘yicha</text>`;
+ packets.forEach(p=>{const k=Math.min(1,(now-p.t0)/p.d);const a=p.a(L),b=p.b(L);const x=a[0]+(b[0]-a[0])*k,y=a[1]+(b[1]-a[1])*k;
+  s+=`<circle cx="${x}" cy="${y}" r="8" fill="#e4002b" stroke="var(--bg)" stroke-width="2"/><text x="${x}" y="${y-13}" text-anchor="middle" font-size="12" font-weight="700" fill="var(--ink)">${esc(p.v)}</text>`});
+ svg.innerHTML=s}
+function renderSubs(miss){$('#subs').innerHTML=subs.map((s,i)=>`<div class="sub ${hit[i]?'hit':miss&&miss[i]?'miss':''}"><b>${esc(s.n)}</b><code>${esc(s.f)}</code><div class="v">Oxirgi xabar: ${esc(s.v)}</div></div>`).join('')}
+let raf=0;function loop(now){packets=packets.filter(p=>{if(now-p.t0>=p.d){p.done&&p.done(now);return false}return true});draw(now);raf=packets.length?requestAnimationFrame(loop):0}
+function kick(){if(!raf)raf=requestAnimationFrame(loop)}
+function publish(topic,val){val=String(val).slice(0,12)||'—';const pi=pubIndex(topic),d=reduce?1:700,now=performance.now();
+ hit=subs.map(()=>false);renderSubs();
+ packets.push({v:val,t0:now,d,a:L=>L.P[pi],b:L=>L.B,done:t=>{const m=subs.map(s=>match(s.f,topic));
+  if(!m.some(Boolean)){renderSubs(m.map(()=>true));draw(t);}
+  m.forEach((ok,i)=>{if(ok)packets.push({v:val,t0:t,d,a:L=>L.B,b:L=>L.S[i],done:()=>{hit[i]=true;subs[i].v=topic+' → '+val;renderSubs(m.map(x=>!x))}})});kick()}});
+ kick()}
+$('#pub').onclick=()=>publish($('#ptopic').value,$('#pval').value);
+let auto=0;const topics=[...$('#ptopic').options].map(o=>o.value);
+$('#auto').onclick=e=>{const on=e.currentTarget.getAttribute('aria-pressed')!=='true';e.currentTarget.setAttribute('aria-pressed',on);clearInterval(auto);
+ if(on){const tick=()=>{const t=topics[Math.floor(Math.random()*topics.length)];const v=t.endsWith('status')?(Math.random()<.5?'ON':'OFF'):t.endsWith('humidity')?Math.round(40+Math.random()*20)+'%':(20+Math.random()*6).toFixed(1);$('#ptopic').value=t;$('#pval').value=v;publish(t,v)};tick();auto=setInterval(tick,2200)}};
+const simRO=new ResizeObserver(()=>draw(performance.now()));simRO.observe(box);
+renderSubs();
+
+/* ---------- Wildcard tester ---------- */
+const sample=['home/room1/temperature','home/room1/humidity','home/room2/temperature','home/room2/light/state','factory/machine1/status','factory/machine2/temperature'];
+const presets=['home/room1/temperature','home/+/temperature','home/room1/#','home/#','#','+/+/temperature'];
+$('#fchips').innerHTML=presets.map(p=>`<button type="button" data-f="${esc(p)}">${esc(p)}</button>`).join('');
+$('#fchips').onclick=e=>{const b=e.target.closest('button');if(b){$('#filt').value=b.dataset.f;runF()}};
+function runF(){const f=$('#filt').value.trim(),er=valid(f);$('#ferr').textContent=er;
+ $('#fres').innerHTML=sample.map(t=>{const ok=!er&&match(f,t);return `<li><span>${esc(t)}</span><span class="${ok?'y':'n'}">${ok?'mos':'yo‘q'}</span></li>`}).join('')}
+$('#filt').oninput=runF;runF();
+
+/* ---------- QoS ---------- */
+const S='Yuboruvchi',R='Qabul qiluvchi';
+const SC={
+ 0:{t:'QoS 0 — at most once: yubor va unut',n:[['PUBLISH · QoS 0',1,0,'Yuboruvchi xabarni yuboradi va darhol unutadi.'],['—',0,2,'ACK yo‘q, qayta yuborish yo‘q: eng kam overhead. Xabar 0 yoki 1 marta yetadi.']],
+    l:[['PUBLISH · QoS 0',1,1,'Paket tarmoqda yo‘qoldi.'],['—',0,2,'Yuboruvchi buni bilmaydi va qayta yubormaydi: xabar yo‘qoldi.']]},
+ 1:{t:'QoS 1 — at least once: tasdiq bilan',n:[['PUBLISH · ID=7',1,0,'Yuboruvchi xabarni yuboradi va PUBACK kelguncha saqlab turadi.'],['PUBACK · ID=7',-1,0,'Qabul qiluvchi tasdiqlaydi. Yuboruvchi xabarni o‘chiradi.']],
+    l:[['PUBLISH · ID=7',1,0,'Xabar yetib bordi, ilovaga uzatildi (1-nusxa).'],['PUBACK · ID=7',-1,1,'Tasdiq yo‘lda yo‘qoldi.'],['PUBLISH · ID=7 · DUP=1',1,0,'Ulanish tiklangach yuboruvchi qayta yuboradi. Qabul qiluvchi xabarni 2-marta oladi — dublikat!'],['PUBACK · ID=7',-1,0,'Endi tasdiq yetib bordi. Xulosa: ilova idempotent bo‘lishi kerak.']]},
+ 2:{t:'QoS 2 — exactly once: to‘rt bosqichli handshake',n:[['PUBLISH · ID=7',1,0,'1-bosqich: xabar yuboriladi.'],['PUBREC · ID=7',-1,0,'Qabul qiluvchi oldi va Packet ID ni eslab qoladi.'],['PUBREL · ID=7',1,0,'2-bosqich: yuboruvchi “ID ni bo‘shat” deydi.'],['PUBCOMP · ID=7',-1,0,'Yakun: xabar aynan 1 marta yetkazildi.']],
+    l:[['PUBLISH · ID=7',1,0,'Xabar yetib bordi, Packet ID eslab qolindi.'],['PUBREC · ID=7',-1,1,'PUBREC yo‘qoldi.'],['PUBLISH · ID=7 · DUP=1',1,0,'Yuboruvchi qayta yuboradi. Qabul qiluvchi ID=7 ni taniydi va ilovaga qayta bermaydi.'],['PUBREC · ID=7',-1,0,'Tasdiq yetib bordi.'],['PUBREL · ID=7',1,0,'Yuboruvchi ID ni bo‘shatishni so‘raydi.'],['PUBCOMP · ID=7',-1,0,'Dublikat yo‘q: aynan 1 marta. Narxi — ko‘proq paket va kechikish.']]}};
+let q=0,lossOn=false,shown=0,timer=0;const seqBox=$('#seq'),seqSvg=$('#seqsvg');
+const steps=()=>SC[q][lossOn?'l':'n'];
+function drawSeq(){const W=seqBox.clientWidth,st=steps(),H=Math.max(260,90+st.length*58);seqBox.style.height=H+'px';
+ const x1=Math.max(60,W*.18),x2=Math.min(W-60,W*.82),nar=W<520;let s='';
+ [[x1,S],[x2,R]].forEach(([x,l])=>s+=`<text x="${x}" y="28" text-anchor="middle" font-size="14" font-weight="800" fill="var(--ink)">${nar?l.split(' ')[0]:l}</text><line x1="${x}" y1="40" x2="${x}" y2="${H-16}" stroke="var(--ink)" stroke-width="2" stroke-dasharray="4 5"/>`);
+ st.slice(0,shown).forEach(([lab,dir,lost],i)=>{const y=78+i*58;if(dir===0){s+=`<text x="${(x1+x2)/2}" y="${y}" text-anchor="middle" font-size="13" fill="var(--mute)">ACK yo‘q</text>`;return}
+  const a=dir>0?x1:x2,b0=dir>0?x2:x1,b=lost?(a+b0)/2:b0,col=lost?'#e4002b':'var(--ink)',hd=dir>0?-10:10;
+  s+=`<line x1="${a}" y1="${y}" x2="${b}" y2="${y}" stroke="${col}" stroke-width="2.5"/>`;
+  s+=lost?`<path d="M${b-8} ${y-8}L${b+8} ${y+8}M${b+8} ${y-8}L${b-8} ${y+8}" stroke="#e4002b" stroke-width="3"/>`:`<path d="M${b+hd} ${y-6}L${b} ${y}L${b+hd} ${y+6}" fill="none" stroke="${col}" stroke-width="2.5"/>`;
+  s+=`<text x="${(x1+x2)/2}" y="${y-9}" text-anchor="middle" font-size="${nar?12:13}" font-weight="700" fill="${col}">${esc(lab)}</text>`});
+ seqSvg.innerHTML=s;
+ $('#qlog').innerHTML=st.slice(0,shown).map(x=>`<li>${esc(x[3])}</li>`).join('');
+ $('#step').disabled=shown>=st.length;$('#step').textContent=shown>=st.length?'Tugadi':'Keyingi qadam';$('#qtitle').textContent=SC[q].t}
+function resetQ(){clearInterval(timer);shown=0;drawSeq()}
+document.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{q=+b.dataset.q;document.querySelectorAll('[data-q]').forEach(x=>x.setAttribute('aria-pressed',x===b));resetQ()});
+$('#loss').onclick=e=>{lossOn=!lossOn;e.currentTarget.setAttribute('aria-pressed',lossOn);resetQ()};
+$('#step').onclick=()=>{clearInterval(timer);if(shown<steps().length){shown++;drawSeq()}};
+$('#playq').onclick=()=>{resetQ();timer=setInterval(()=>{if(shown>=steps().length)return clearInterval(timer);shown++;drawSeq()},reduce?50:900)};
+const seqRO=new ResizeObserver(()=>drawSeq());seqRO.observe(seqBox);
+
+/* ---------- Copy ---------- */
+document.querySelectorAll('.cp').forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(b.previousElementSibling.textContent);b.textContent='Nusxalandi'}catch(e){b.textContent='Qo‘lda nusxalang'}setTimeout(()=>b.textContent='Copy',1600)});
+
+/* ---------- Quiz ---------- */
+const Q=[['home/# filtri qaysi topicni OLMAYDI?',['home/room1/temperature','home/room2/light/state','factory/machine1/status'],2,'# faqat home/ ostidagi barcha darajalarni qamraydi.'],
+ ['Qaysi QoS darajasida dublikat bo‘lishi mumkin?',['QoS 0','QoS 1','QoS 2'],1,'QoS 1 da PUBACK yo‘qolsa, xabar DUP=1 bilan qayta yuboriladi.'],
+ ['QoS 2 nechta paket bilan yakunlanadi?',['2','3','4'],2,'PUBLISH → PUBREC → PUBREL → PUBCOMP.'],
+ ['Client kutilmaganda uzilganda “offline” xabarini kim publish qiladi?',['Clientning o‘zi','Broker (LWT orqali)','Subscriber'],1,'Will xabari CONNECT paytida beriladi, broker uni uzilishda publish qiladi.'],
+ ['TLS bilan MQTT ning standart porti qaysi?',['1883','8080','8883'],2,'1883 — shifrlanmagan, 8883 — TLS.']];
+let score=0,ans=0;
+$('#quiz').innerHTML=Q.map((x,i)=>`<div class="q" data-i="${i}"><b>${i+1}. ${esc(x[0])}</b><div class="opts">${x[1].map((o,j)=>`<button type="button" data-j="${j}">${esc(o)}</button>`).join('')}</div><div class="fb" aria-live="polite"></div></div>`).join('');
+$('#quiz').onclick=e=>{const b=e.target.closest('button');if(!b)return;const box=b.closest('.q');if(box.dataset.done)return;box.dataset.done=1;
+ const x=Q[+box.dataset.i],j=+b.dataset.j,ok=j===x[2];box.querySelectorAll('button')[x[2]].classList.add('right');if(!ok)b.classList.add('wrong');
+ box.querySelector('.fb').textContent=(ok?'To‘g‘ri. ':'Noto‘g‘ri. ')+x[3];score+=ok;ans++;if(ans===Q.length)$('#score').textContent=`Natija: ${score} / ${Q.length}`};
+}
+</script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const match=(f,t)=>{const a=f.split('/'),b=t.split('/');for(let i=0;i<a.length;i++){if(a[i]==='#')return true;if(i>=b.length)return false;if(a[i]!=='+'&&a[i]!==b[i])return false}return a.length===b.length};
+const fErr=f=>{if(!f)return 'Filtr bo‘sh.';const p=f.split('/');for(let i=0;i<p.length;i++){const x=p[i];if(x.includes('#')&&(x!=='#'||i!==p.length-1))return '# faqat oxirida, yolg‘iz daraja bo‘lishi kerak.';if(x.includes('+')&&x!=='+')return '+ butun darajani egallashi kerak.'}return ''};
+const now=()=>performance.now();
+const L={cl:[],sess:new Map(),ret:new Map(),loss:0,lat:600,hidePing:true,t0:now(),epoch:0,conn:0};
+const cl=id=>L.cl.find(c=>c.id===id);
+const rto=()=>Math.max(1500,L.lat*2.5+300);
+
+/* --- MQTT 3.1.1 kodlash --- */
+const te=new TextEncoder();
+const u16=n=>[n>>8&255,n&255];
+const str=s=>{const b=[...te.encode(s)];return [...u16(b.length),...b]};
+const rl=n=>{const o=[];do{let d=n%128;n=Math.floor(n/128);if(n>0)d|=128;o.push(d)}while(n>0);return o};
+const FH={CONNACK:0x20,PUBACK:0x40,PUBREC:0x50,PUBREL:0x62,PUBCOMP:0x70,SUBACK:0x90,UNSUBACK:0xB0,PINGREQ:0xC0,PINGRESP:0xD0,DISCONNECT:0xE0};
+function enc(p){let first=FH[p.type];const vh=[],parts=[];const P=(l,b)=>{parts.push([l,b]);vh.push(...b)};
+ switch(p.type){
+  case 'CONNECT':{first=0x10;P('Protokol nomi “MQTT”',str('MQTT'));P('Protokol darajasi (4 = 3.1.1)',[4]);const w=p.will;
+   P('Connect flags (clean'+(w?', will':'')+')',[(p.clean?2:0)|(w?4|(w.qos<<3)|(w.retain?32:0):0)]);P('Keep Alive: '+p.ka+' s',u16(p.ka));P('Client ID',str(p.id));
+   if(w){P('Will topic',str(w.topic));const m=[...te.encode(w.payload)];P('Will xabar',[...u16(m.length),...m])}break}
+  case 'CONNACK':P('Session Present = '+(p.sp?1:0),[p.sp?1:0]);P('Return code (0 = qabul qilindi)',[0]);break;
+  case 'PUBLISH':first=0x30|(p.dup?8:0)|(p.qos<<1)|(p.retain?1:0);P('Topic',str(p.topic));if(p.qos)P('Packet ID = '+p.pid,u16(p.pid));P('Payload',[...te.encode(p.payload)]);break;
+  case 'SUBSCRIBE':first=0x82;P('Packet ID = '+p.pid,u16(p.pid));P('Filtr',str(p.f));P('So‘ralgan QoS',[p.qos]);break;
+  case 'SUBACK':P('Packet ID = '+p.pid,u16(p.pid));P('Berilgan QoS',[p.qos]);break;
+  case 'UNSUBSCRIBE':first=0xA2;P('Packet ID = '+p.pid,u16(p.pid));P('Filtr',str(p.f));break;
+  case 'PUBACK':case 'PUBREC':case 'PUBREL':case 'PUBCOMP':case 'UNSUBACK':P('Packet ID = '+p.pid,u16(p.pid));break}
+ const fl=p.type==='PUBLISH'?`PUBLISH (3) · DUP=${+!!p.dup} · QoS=${p.qos} · RETAIN=${+!!p.retain}`:p.type+' ('+(first>>4)+')';
+ return {bytes:[first,...rl(vh.length),...vh],parts:[['Fixed header: '+fl,[first]],['Remaining length = '+vh.length,rl(vh.length)],...parts]}}
+const hex=b=>b.map(x=>x.toString(16).padStart(2,'0').toUpperCase()).join(' ');
+function sum(p){switch(p.type){case 'CONNECT':return `clean=${+p.clean} ka=${p.ka}${p.will?' +will':''}`;case 'CONNACK':return 'sp='+(+p.sp);
+ case 'PUBLISH':return `${p.topic} “${p.payload}” q${p.qos}${p.retain?' R':''}${p.dup?' DUP':''}${p.qos?' #'+p.pid:''}`;case 'SUBSCRIBE':return `${p.f} q${p.qos}`;case 'UNSUBSCRIBE':return p.f;case 'SUBACK':return 'q'+p.qos+' #'+p.pid;default:return p.pid?'#'+p.pid:''}}
+
+/* --- jurnal --- */
+const logb=$('#logb'),store=new Map();let logN=0;
+function addRow(tr){logb.prepend(tr);while(logb.children.length>300){const x=logb.lastChild;store.delete(+x.dataset.k);x.remove()}}
+const ts=()=>((now()-L.t0)/1000).toFixed(1)+' s';
+function logPkt(cid,up,p,lost){if(L.hidePing&&p.type.startsWith('PING'))return;const k=++logN,e=enc(p);store.set(k,{p,e,cid,up});
+ const tr=document.createElement('tr');tr.className='p'+(lost?' lost':'');tr.dataset.k=k;tr.tabIndex=0;
+ tr.innerHTML=`<td>${ts()}</td><td>${up?esc(cid)+' → broker':'broker → '+esc(cid)}</td><td><b>${p.type}</b> ${esc(sum(p))}</td><td class="r">${e.bytes.length}</td><td>${lost?'✕ yo‘qoldi':''}</td>`;addRow(tr)}
+function logEv(t){const tr=document.createElement('tr');tr.className='ev';tr.innerHTML=`<td>${ts()}</td><td colspan="4">${esc(t)}</td>`;addRow(tr)}
+function showPkt(tr){const d=store.get(+tr.dataset.k);if(!d)return;logb.querySelectorAll('.sel').forEach(x=>x.classList.remove('sel'));tr.classList.add('sel');
+ $('#pdet').innerHTML=`<p style="color:var(--ink)"><b>${d.p.type}</b> · ${d.up?esc(d.cid)+' → broker':'broker → '+esc(d.cid)} · ${d.e.bytes.length} bayt</p><table><thead><tr><th>Qism</th><th>Baytlar (hex)</th></tr></thead><tbody>${d.e.parts.map(([l,b])=>`<tr><td>${esc(l)}</td><td class="hex">${hex(b)}</td></tr>`).join('')}</tbody></table><p class="hex" style="color:var(--ink)">${hex(d.e.bytes)}</p>`}
+logb.onclick=e=>{const tr=e.target.closest('tr.p');if(tr)showPkt(tr)};
+logb.onkeydown=e=>{if(e.key==='Enter'){const tr=e.target.closest('tr.p');if(tr)showPkt(tr)}};
+
+/* --- animatsiya --- */
+const box=$('#labfig'),svg=$('#labsvg');let anim=[],raf=0;
+function geo(){const W=box.clientWidth,H=box.clientHeight,n=L.cl.length,cx=W/2,cy=H/2,rx=Math.min(W*.38,W/2-62),ry=H/2-72;
+ return{B:[cx,cy],C:new Map(L.cl.map((c,i)=>{const a=-Math.PI/2+i*2*Math.PI/Math.max(n,1)+(n===2?Math.PI/2:0);return[c.id,[cx+rx*Math.cos(a),cy+ry*Math.sin(a)]]}))}}
+function draw(t){const G=geo(),[bx,by]=G.B;let s='';
+ L.cl.forEach(c=>{const [x,y]=G.C.get(c.id),on=c.st==='on';s+=`<line x1="${bx}" y1="${by}" x2="${x}" y2="${y}" stroke="${on?'var(--ink)':'var(--line)'}" stroke-width="${on?2:1.5}" ${on?'':'stroke-dasharray="5 6"'}/>`});
+ s+=`<rect x="${bx-60}" y="${by-32}" width="120" height="64" rx="8" fill="#000" opacity=".13" transform="translate(0 4)"/><rect x="${bx-60}" y="${by-32}" width="120" height="64" rx="8" fill="#e4002b"/><text x="${bx}" y="${by-3}" text-anchor="middle" font-size="16" font-weight="800" fill="#fff">BROKER</text><text x="${bx}" y="${by+16}" text-anchor="middle" font-size="12" fill="#fff">${L.sess.size} sessiya · ${L.ret.size} retained</text>`;
+ L.cl.forEach(c=>{const [x,y]=G.C.get(c.id),col=c.st==='on'?'#111':c.st==='cut'?'#e4002b':'#9a9a9a',st={on:'onlayn',off:'oflayn',cut:'kabel uzilgan',connecting:'ulanmoqda'}[c.st];
+  s+=`<circle cx="${x}" cy="${y+3}" r="17" fill="#000" opacity=".12"/><circle cx="${x}" cy="${y}" r="17" fill="${col}"/><circle cx="${x-5}" cy="${y-6}" r="6" fill="#fff" opacity=".25"/><text x="${x}" y="${y+35}" text-anchor="middle" font-size="13" font-weight="700" fill="var(--ink)">${esc(c.id.slice(0,14))}</text><text x="${x}" y="${y+50}" text-anchor="middle" font-size="12" fill="var(--mute)">${st}</text>`});
+ anim.forEach(a=>{const c=G.C.get(a.cid);if(!c)return;const A=a.up?c:G.B,B=a.up?G.B:c;let k=Math.min(1,(t-a.t0)/a.d);if(a.lost)k=Math.min(k,.5);
+  const x=A[0]+(B[0]-A[0])*k,y=A[1]+(B[1]-A[1])*k,red=a.lost&&k>=.5;
+  s+=red?`<path d="M${x-8} ${y-8}L${x+8} ${y+8}M${x+8} ${y-8}L${x-8} ${y+8}" stroke="#e4002b" stroke-width="3.5"/>`:`<circle cx="${x}" cy="${y}" r="7" fill="${a.lbl==='PUBLISH'?'#e4002b':'var(--ink)'}" stroke="var(--bg)" stroke-width="2"/>`;
+  s+=`<text x="${x}" y="${y-12}" text-anchor="middle" font-size="11.5" font-weight="700" fill="${red?'#e4002b':'var(--ink)'}" paint-order="stroke" stroke="var(--soft)" stroke-width="3">${a.lbl}</text>`});
+ svg.innerHTML=s}
+function loop(t){anim=anim.filter(a=>t-a.t0<a.d+(a.lost?500:0));draw(t);raf=anim.length?requestAnimationFrame(loop):0}
+const kick=()=>{if(!raf)raf=requestAnimationFrame(loop)};
+const labRO=new ResizeObserver(()=>draw(now()));labRO.observe(box);
+
+/* --- tarmoq --- */
+const LOSSY=['PUBLISH','PUBACK','PUBREC','PUBREL','PUBCOMP'];
+function send(up,c,p){p={...p};const s=L.sess.get(c.id);
+ if(up){if(c.st==='cut'||(c.st==='off'&&p.type!=='CONNECT'))return;p.conn=c.conn;c.lastTx=now()}else{if(!s||!s.online)return;p.conn=s.conn}
+ const lost=LOSSY.includes(p.type)&&Math.random()*100<L.loss,ep=L.epoch;
+ logPkt(c.id,up,p,lost);anim.push({cid:c.id,up,t0:now(),d:L.lat,lost,lbl:p.type});kick();
+ if(!lost)setTimeout(()=>{if(ep!==L.epoch)return;arrive(up,c,p);refresh()},L.lat)}
+function arrive(up,c,p){if(up){if(p.type==='CONNECT')return bConnect(c,p);const s=L.sess.get(c.id);if(!s||!s.online||s.conn!==p.conn)return;s.lastRx=now();bRx(c,s,p)}
+ else{if(c.conn!==p.conn||c.st==='cut'||c.st==='off')return;cRx(c,p)}}
+const nextPid=o=>{do{o.pid=o.pid%65535+1}while(o.inflight.has(o.pid));return o.pid};
+const newSess=id=>({id,subs:new Map(),queue:[],pid:0,inflight:new Map(),rx2:new Set()});
+
+/* --- broker --- */
+function bConnect(c,p){let s=L.sess.get(c.id);if(s&&s.online)logEv(`Broker: “${c.id}” uchun eski ulanish yopildi (bir xil Client ID)`);
+ const sp=!p.clean&&!!s;if(!sp)s=newSess(c.id);Object.assign(s,{clean:p.clean,ka:p.ka,will:p.will,conn:p.conn,online:true,lastRx:now()});L.sess.set(c.id,s);
+ send(false,c,{type:'CONNACK',sp});
+ if(sp){for(const [pid,f] of s.inflight){f.next=now()+rto();send(false,c,f.kind==='pub'?{...f.pkt,dup:true}:{type:'PUBREL',pid})}
+  const q=s.queue.splice(0);if(q.length)logEv(`Broker: “${c.id}” ga navbatdagi ${q.length} ta xabar yuborilmoqda`);q.forEach(m=>deliver(s,c,m.topic,m.payload,m.qos,false))}}
+function deliver(s,c,topic,payload,qos,retain){const p={type:'PUBLISH',topic,payload,qos,retain,dup:false};if(qos){p.pid=nextPid(s);s.inflight.set(p.pid,{kind:'pub',pkt:p,next:now()+rto(),tries:0})}send(false,c,p)}
+function route(topic,payload,qos){for(const s of [...L.sess.values()]){let q=-1;for(const [f,sq] of s.subs)if(match(f,topic))q=Math.max(q,Math.min(qos,sq));if(q<0)continue;const c=cl(s.id);
+ if(s.online)deliver(s,c,topic,payload,q,false);else if(!s.clean&&q>0){s.queue.push({topic,payload,qos:q});logEv(`Broker: “${s.id}” oflayn — ${topic} navbatga qo‘yildi (persistent session)`)}
+ else if(!s.clean)logEv(`Broker: “${s.id}” oflayn, QoS 0 xabar saqlanmaydi`)}}
+function pubIn(p){if(p.retain){if(p.payload===''){L.ret.delete(p.topic);logEv(`Broker: ${p.topic} uchun retained xabar o‘chirildi`)}else L.ret.set(p.topic,{payload:p.payload,qos:p.qos})}route(p.topic,p.payload,p.qos)}
+function bRx(c,s,p){switch(p.type){
+ case 'PUBLISH':if(p.qos===2){if(!s.rx2.has(p.pid)){s.rx2.add(p.pid);pubIn(p)}else logEv(`Broker: #${p.pid} takror keldi — QoS 2, qayta tarqatilmadi`);send(false,c,{type:'PUBREC',pid:p.pid})}
+  else{if(p.dup)logEv(`Broker: #${p.pid} DUP bilan keldi — QoS 1, yana tarqatiladi`);pubIn(p);if(p.qos===1)send(false,c,{type:'PUBACK',pid:p.pid})}break;
+ case 'PUBREL':s.rx2.delete(p.pid);send(false,c,{type:'PUBCOMP',pid:p.pid});break;
+ case 'PUBACK':case 'PUBCOMP':s.inflight.delete(p.pid);break;
+ case 'PUBREC':{const f=s.inflight.get(p.pid);if(f){f.kind='rel';f.next=now()+rto()}send(false,c,{type:'PUBREL',pid:p.pid});break}
+ case 'SUBSCRIBE':s.subs.set(p.f,p.qos);send(false,c,{type:'SUBACK',pid:p.pid,qos:p.qos});for(const [t,r] of L.ret)if(match(p.f,t))deliver(s,c,t,r.payload,Math.min(r.qos,p.qos),true);break;
+ case 'UNSUBSCRIBE':s.subs.delete(p.f);send(false,c,{type:'UNSUBACK',pid:p.pid});break;
+ case 'PINGREQ':send(false,c,{type:'PINGRESP'});break;
+ case 'DISCONNECT':s.will=null;s.online=false;if(s.clean)L.sess.delete(s.id);logEv(`Broker: “${c.id}” DISCONNECT yubordi — Will e’lon qilinmaydi${s.clean?', sessiya o‘chirildi':', sessiya saqlandi'}`);break}}
+function bTimeout(s){s.online=false;logEv(`Broker: “${s.id}” dan ${1.5*s.ka} s davomida paket kelmadi — ulanish yopildi`);
+ if(s.will){const w=s.will;s.will=null;logEv(`Broker: Last Will e’lon qilindi → ${w.topic} = “${w.payload}”`);if(w.retain)L.ret.set(w.topic,{payload:w.payload,qos:w.qos});route(w.topic,w.payload,w.qos)}
+ if(s.clean)L.sess.delete(s.id)}
+
+/* --- client --- */
+function inbox(c,p){c.inbox.unshift({...p,fresh:true});c.inbox.length=Math.min(c.inbox.length,25)}
+function cRx(c,p){switch(p.type){
+ case 'CONNACK':c.st='on';if(p.sp)logEv(`“${c.id}”: sessiya tiklandi (Session Present = 1)`);for(const [pid,f] of c.inflight){f.next=now()+rto();send(true,c,f.kind==='pub'?{...f.pkt,dup:true}:{type:'PUBREL',pid})}break;
+ case 'PUBLISH':if(p.qos===2){if(!c.rx2.has(p.pid)){c.rx2.add(p.pid);inbox(c,p)}send(true,c,{type:'PUBREC',pid:p.pid})}else{inbox(c,p);if(p.qos===1)send(true,c,{type:'PUBACK',pid:p.pid})}break;
+ case 'PUBREL':c.rx2.delete(p.pid);send(true,c,{type:'PUBCOMP',pid:p.pid});break;
+ case 'PUBACK':case 'PUBCOMP':c.inflight.delete(p.pid);break;
+ case 'PUBREC':{const f=c.inflight.get(p.pid);if(f){f.kind='rel';f.next=now()+rto()}send(true,c,{type:'PUBREL',pid:p.pid});break}}}
+function connect(c){if(c.st==='on'||c.st==='connecting')return;c.conn=++L.conn;c.st='connecting';if(c.clean){c.subs=new Map();c.inflight.clear();c.rx2.clear()}
+ send(true,c,{type:'CONNECT',id:c.id,clean:c.clean,ka:c.ka,will:c.will})}
+function disconnect(c){send(true,c,{type:'DISCONNECT'});c.st='off'}
+function cut(c){c.st='cut';const s=L.sess.get(c.id);logEv(`“${c.id}”: tarmoq kutilmaganda uzildi. Broker buni ${c.ka?1.5*c.ka+' s jimlikdan keyin':'Keep Alive = 0 bo‘lgani uchun aniqlay olmaydi'} sezadi.`)}
+function subscribe(c,f,q){const e=fErr(f);if(e)return e;c.subs.set(f,q);send(true,c,{type:'SUBSCRIBE',pid:nextPid(c),f,qos:q})}
+function unsubscribe(c,f){c.subs.delete(f);send(true,c,{type:'UNSUBSCRIBE',pid:nextPid(c),f})}
+function publish(c,topic,payload,qos,retain){if(!topic)return 'Topic bo‘sh.';if(/[+#]/.test(topic))return 'PUBLISH topicida + yoki # bo‘lmaydi.';if(payload===''&&!retain)return 'Payload bo‘sh (bo‘sh retained xabar esa retained ni o‘chiradi).';
+ const p={type:'PUBLISH',topic,payload:payload.slice(0,60),qos,retain,dup:false};if(qos){p.pid=nextPid(c);c.inflight.set(p.pid,{kind:'pub',pkt:p,next:now()+rto(),tries:0})}send(true,c,p)}
+
+/* --- kartalar --- */
+const cards=$('#cards');
+const qsel=n=>`<select data-i="${n}" aria-label="QoS"><option value="0">QoS 0</option><option value="1" selected>QoS 1</option><option value="2">QoS 2</option></select>`;
+function addClient(o){const c={st:'off',conn:0,subs:new Map(),inbox:[],pid:0,inflight:new Map(),rx2:new Set(),lastTx:0,...o};L.cl.push(c);
+ const d=document.createElement('div');d.className='cc';d.dataset.id=c.id;
+ d.innerHTML=`<h3><span>${esc(c.id)}</span><span class="badge"></span></h3><div class="sm meta"></div>
+ <div class="row"><button data-a="con">Ulanish</button><button data-a="dis">Uzish</button><button data-a="cut">Kabel uzildi</button><label class="chk"><input type="checkbox" data-i="clean"> Clean</label></div>
+ <div class="row"><input type="text" data-i="sf" placeholder="Filtr: home/#" aria-label="Obuna filtri">${qsel('sq')}<button data-a="sub">Subscribe</button></div><div class="tags"></div>
+ <div class="row"><input type="text" data-i="pt" value="${esc(o.pt||'home/room1/temperature')}" aria-label="Publish topic"><input type="text" data-i="pp" value="${esc(o.pp||'24.6')}" aria-label="Payload" style="flex:0 1 80px"></div>
+ <div class="row">${qsel('pq')}<label class="chk"><input type="checkbox" data-i="pr"> Retain</label><button class="pri" data-a="pub">Publish</button></div>
+ <div class="err" data-e aria-live="polite"></div><div class="sm">Kelgan xabarlar</div><ul class="inbox"></ul>`;
+ d.querySelector('[data-i=clean]').checked=c.clean;cards.append(d);return c}
+function upd(c){const d=cards.querySelector(`[data-id="${CSS.escape(c.id)}"]`);if(!d)return;const s=L.sess.get(c.id),on=c.st==='on';
+ d.className='cc '+c.st;const b=d.querySelector('.badge');b.className='badge '+c.st;b.textContent={on:'onlayn',off:'oflayn',cut:'kabel uzilgan',connecting:'ulanmoqda…'}[c.st];
+ let m=`Keep Alive ${c.ka} s · ${c.clean?'clean session':'persistent session'}`;if(c.will)m+=` · Will: ${c.will.topic} = “${c.will.payload}”`;
+ if(c.st==='cut'&&s&&s.online&&s.ka)m+=` · broker sezishiga ~${Math.max(0,Math.ceil(1.5*s.ka-(now()-s.lastRx)/1000))} s`;
+ if(c.inflight.size)m+=` · tasdiq kutilmoqda: ${c.inflight.size}`;d.querySelector('.meta').textContent=m;
+ d.querySelector('[data-a=con]').disabled=on||c.st==='connecting';['dis','cut','sub','pub'].forEach(a=>d.querySelector(`[data-a=${a}]`).disabled=!on);
+ d.querySelector('[data-i=clean]').disabled=on||c.st==='connecting';
+ d.querySelector('.tags').innerHTML=[...c.subs].map(([f,q])=>`<span class="tag">${esc(f)} · q${q}<button data-a="uns" data-f="${esc(f)}" aria-label="Obunani bekor qilish" ${on?'':'disabled'}>×</button></span>`).join('')||'<span class="sm">Obuna yo‘q</span>';
+ d.querySelector('.inbox').innerHTML=c.inbox.map(x=>`<li class="${x.fresh?'new':''}"><b>${esc(x.topic)}</b> = ${esc(x.payload)} <span class="sm">q${x.qos}${x.retain?' · retained':''}${x.dup?' · DUP':''}</span></li>`).join('')||'<li class="sm">Hali xabar yo‘q</li>';
+ c.inbox.forEach(x=>x.fresh=false)}
+cards.onclick=e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled)return;const d=b.closest('.cc'),c=cl(d.dataset.id),v=n=>d.querySelector(`[data-i=${n}]`),er=d.querySelector('[data-e]');let r='';
+ ({con:()=>connect(c),dis:()=>disconnect(c),cut:()=>cut(c),uns:()=>unsubscribe(c,b.dataset.f),
+   sub:()=>{r=subscribe(c,v('sf').value.trim(),+v('sq').value)},pub:()=>{r=publish(c,v('pt').value.trim(),v('pp').value,+v('pq').value,v('pr').checked)}})[b.dataset.a]();
+ er.textContent=r||'';refresh()};
+cards.onchange=e=>{if(e.target.dataset.i==='clean'){const c=cl(e.target.closest('.cc').dataset.id);c.clean=e.target.checked;refresh()}};
+
+/* --- broker holati --- */
+function renderB(){const r=[...L.ret],s=[...L.sess.values()];
+ $('#bstate').innerHTML=`<table><thead><tr><th>Retained topic</th><th>Qiymat</th></tr></thead><tbody>${r.map(([t,x])=>`<tr><td class="hex">${esc(t)}</td><td>${esc(x.payload)} <span class="sm">q${x.qos}</span></td></tr>`).join('')||'<tr><td colspan="2" class="sm">Yo‘q</td></tr>'}</tbody></table>
+ <table class="stack"><thead><tr><th>Sessiya</th><th>Holat</th><th>Obunalar</th><th>Navbat</th></tr></thead><tbody>${s.map(x=>`<tr><td><b>${esc(x.id)}</b></td><td>${x.online?'onlayn':'oflayn'}${x.clean?'':' · persistent'}</td><td class="hex">${[...x.subs].map(([f,q])=>esc(f)+' q'+q).join('<br>')||'—'}</td><td>${x.queue.length}${x.inflight.size?' · in-flight '+x.inflight.size:''}</td></tr>`).join('')||'<tr><td colspan="4" class="sm">Sessiya yo‘q</td></tr>'}</tbody></table>`}
+let rq=0;function refresh(){if(rq)return;rq=requestAnimationFrame(()=>{rq=0;L.cl.forEach(upd);renderB();draw(now())})}
+
+/* --- taymer: keep alive va qayta yuborish --- */
+setInterval(()=>{const t=now();let ch=false;
+ L.cl.forEach(c=>{if(c.st!=='on')return;if(c.ka&&t-c.lastTx>=c.ka*1000)send(true,c,{type:'PINGREQ'});
+  for(const [pid,f] of c.inflight)if(t>=f.next&&f.tries<8){f.tries++;f.next=t+rto();send(true,c,f.kind==='pub'?{...f.pkt,dup:true}:{type:'PUBREL',pid});ch=true}});
+ for(const s of [...L.sess.values()]){if(!s.online)continue;if(s.ka&&t-s.lastRx>1.5*s.ka*1000){bTimeout(s);ch=true;continue}const c=cl(s.id);
+  for(const [pid,f] of s.inflight)if(t>=f.next&&f.tries<8){f.tries++;f.next=t+rto();send(false,c,f.kind==='pub'?{...f.pkt,dup:true}:{type:'PUBREL',pid});ch=true}}
+ if(ch||L.cl.some(c=>c.st==='cut'))refresh()},250);
+
+/* --- boshqaruv --- */
+$('#lloss').oninput=e=>{L.loss=+e.target.value;$('#olloss').textContent=L.loss+'%'};
+$('#llat').oninput=e=>{L.lat=+e.target.value;$('#ollat').textContent=L.lat+' ms'};
+$('#lping').onchange=e=>{L.hidePing=e.target.checked};
+$('#nadd').onclick=()=>{const id=$('#nid').value.trim(),er=$('#nerr');
+ if(!id||id.length>23)return er.textContent='Client ID 1–23 belgi bo‘lsin.';if(cl(id))return er.textContent='Bu Client ID band.';if(L.cl.length>=6)return er.textContent='Ko‘pi bilan 6 ta client.';
+ const wt=$('#nwt').value.trim();if(/[+#]/.test(wt))return er.textContent='Will topicda wildcard bo‘lmaydi.';
+ er.textContent='';const c=addClient({id,clean:$('#nclean').checked,ka:Math.max(0,Math.min(120,+$('#nka').value||0)),will:wt?{topic:wt,payload:$('#nwp').value,qos:1,retain:$('#nwr').checked}:null});
+ $('#nid').value='';connect(c);refresh()};
+function init(){L.epoch++;L.cl=[];L.sess.clear();L.ret.clear();anim=[];logb.innerHTML='';store.clear();cards.innerHTML='';L.t0=now();$('#pdet').textContent='Jurnaldagi paketni tanlang.';
+ const s1=addClient({id:'sensor-1',clean:true,ka:10,will:{topic:'devices/sensor-1/status',payload:'offline',qos:1,retain:true}});
+ const db=addClient({id:'dashboard',clean:true,ka:30,will:null,pt:'home/room2/temperature',pp:'22.1'});
+ const mb=addClient({id:'mobil',clean:false,ka:30,will:null,pt:'home/room1/light',pp:'ON'});
+ [s1,db,mb].forEach(connect);const ep=L.epoch;
+ setTimeout(()=>{if(ep!==L.epoch)return;subscribe(db,'home/+/temperature',0);subscribe(mb,'home/#',1);subscribe(mb,'devices/+/status',1);
+  publish(s1,'devices/sensor-1/status','online',1,true);refresh()},L.lat*2+150);refresh()}
+$('#lreset').onclick=init;init();
+}
+</script>
+</body>
+</html>

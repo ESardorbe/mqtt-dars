@@ -16,6 +16,8 @@ npm start
 # ws://localhost:3000/mqtt — sinf brokeri
 ```
 
+Node.js 22.19 yoki undan yangi versiya kerak. Tekshirish: `npm test` (serverni ko'taradi va haqiqiy MQTT mijozlari bilan ulanadi).
+
 ## Render
 
 `render.yaml` tayyor: Node web service, `npm ci` va `node server.js`, health check `/healthz`.

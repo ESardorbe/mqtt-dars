@@ -6,12 +6,13 @@ const http = require('http')
 const path = require('path')
 const express = require('express')
 const { WebSocketServer, createWebSocketStream } = require('ws')
-const aedes = require('aedes')()
+const { Aedes } = require('aedes')
 
 const PORT = Number(process.env.PORT) || 3000
 const MAX_CLIENTS = Number(process.env.MAX_CLIENTS) || 300
 const MAX_PAYLOAD = 2048 // bayt: dars uchun yetarli, suiiste'mollikdan himoya
 
+const aedes = new Aedes()
 const app = express()
 app.disable('x-powered-by')
 
@@ -53,10 +54,11 @@ aedes.authorizePublish = (client, packet, cb) => {
 aedes.on('client', (c) => console.log(`[mqtt] ulandi: ${c.id} (jami ${aedes.connectedClients})`))
 aedes.on('clientDisconnect', (c) => console.log(`[mqtt] uzildi: ${c.id} (jami ${aedes.connectedClients})`))
 
-server.listen(PORT, '0.0.0.0', () => {
+// Broker tayyor bo'lgandan keyingina ulanishlar qabul qilinadi
+aedes.listen().then(() => server.listen(PORT, '0.0.0.0', () => {
   console.log(`MQTT dars sayti: http://localhost:${PORT}`)
   console.log(`Sinf brokeri:     ws://localhost:${PORT}/mqtt`)
-})
+}))
 
 const stop = () => {
   wss.close()
